@@ -21,8 +21,8 @@ namespace FamilyCoordinationApp.Tests.Architecture;
 /// <item><b>Fact 1:</b> no bare <c>IgnoreQueryFilters()</c>: it would drop <c>"Tenant"</c> along with soft delete.</item>
 /// <item><b>Fact 2:</b> every <c>IgnoreQueryFilters(…)</c> whose argument is not exactly <c>["SoftDelete"]</c> is a
 /// Tenant bypass. It needs a <c>// TENANT-SCOPE-OK:</c> pragma in the comment run directly above the FIRST line of its
-/// statement, and each bypass matches exactly one <c>bypass:</c> row of <c>.planning/tenancy-bypass-inventory.md</c>
-/// (and each row one bypass) by its site id: the file, the enclosing member and a fingerprint of the statement
+/// statement, and each bypass matches exactly one entry of <see cref="TenantBypassAllowlist"/>
+/// (and each entry one bypass) by its site id: the file, the enclosing member and a fingerprint of the statement
 /// (<see cref="BypassSiteId"/>). A line shift keeps the id; a changed or substituted bypass statement, or one moved to
 /// another method or file, doesn't. The fingerprint covers only the bypass statement: a move within its method that
 /// leaves that text unchanged (out of a gating <c>if</c>, say) keeps the id, and so do edits to a separate statement the
@@ -246,29 +246,52 @@ public class TenantFilterArchitectureTests
     private static List<(string File, FilterCall Call)> AllFilterCalls() =>
         AppSources().SelectMany(f => FilterCalls(f.Source).Select(c => (f.RelativePath, c))).ToList();
 
-    /// <summary>One <c>bypass:</c> row: its <c>file:line</c> (for reviewers) and its site id (for the match).</summary>
-    internal sealed record InventoryRow(string Location, string SiteId)
-    {
-        public string File => Location[..Location.LastIndexOf(':')];
-    }
+    /// <summary>
+    /// Every reviewed Tenant query-filter bypass in <c>src/FamilyCoordinationApp</c>, pinned by relative file path and
+    /// <c>Member#fingerprint</c> site id (replacing the prose table in <c>.planning/tenancy-bypass-inventory.md</c>).
+    /// Adding or editing a bypass statement changes its site id and requires a deliberate edit here after reviewing its gate.
+    /// </summary>
+    internal sealed record BypassEntry(string File, string SiteId, string Gate);
+
+    internal static readonly BypassEntry[] TenantBypassAllowlist =
+    [
+        new("Authorization/DevAuthBypassMiddleware.cs", "InvokeAsync#82e5e72c", "dev-only seed identity (IsDevelopment + DevAuthStartupGuard)"),
+        new("Authorization/WhitelistedEmailHandler.cs", "HandleRequirementAsync#1c3c03bc", "global whitelist check in UseAuthorization before tenant exists"),
+        new("Data/ApplicationDbContext.Writes.cs", "ExistsInAnyHousehold#d13ce568", "sync write-step absent-vs-foreign boolean check"),
+        new("Data/ApplicationDbContext.Writes.cs", "ExistsInAnyHouseholdAsync#cae5a4e9", "async write-step absent-vs-foreign boolean check"),
+        new("Data/SeedData.cs", "SeedDevelopmentDataAsync#b59f1f18", "Development-only whole-database seed guard (boolean only)"),
+        new("Endpoints/UploadsEndpoints.cs", "CanReadHouseholdUploadsAsync#2ec31887", "connected-household recipe image gated by AreHouseholdsConnectedAsync"),
+        new("Endpoints/UserContextResolver.cs", "ResolveUserAsync#2cb03759", "identity resolution from authenticated email claim before tenant exists"),
+        new("Pages/Account/AccessDenied.cshtml.cs", "OnGetAsync#91eeb5aa", "onboarding identity lookup from authenticated email claim"),
+        new("Pages/Household/Pending.cshtml.cs", "OnGetAsync#91eeb5aa", "onboarding identity lookup from authenticated email claim"),
+        new("Pages/Household/Request.cshtml.cs", "OnGetAsync#93573098", "onboarding identity lookup (GET) from authenticated email claim"),
+        new("Pages/Household/Request.cshtml.cs", "OnPostAsync#93573098", "onboarding identity lookup (POST) from authenticated email claim"),
+        new("Services/Calendar/HouseholdCalendarTokenService.cs", "ResolveActiveAsync#548bdbc5", "calendar capability token lookup (256-bit secret hash)"),
+        new("Services/AgentAccess/PersonalAccessTokenService.cs", "ValidateAsync#3a92f91e", "agent PAT credential lookup (256-bit secret hash)"),
+        new("Services/Digest/DigestService.cs", "RunDueAsync#7c097521", "digest all-households sweep gated by ValidateTriggerToken"),
+        new("Services/FeedbackService.cs", "GetFeedbackAsync#8e37d1a3", "site-admin feedback authors across households gated by isSiteAdmin"),
+        new("Services/HouseholdConnectionService.cs", "ValidateInviteCodeAsync#1c1f6b7d", "invite code validation (capability + rate-limited)"),
+        new("Services/HouseholdConnectionService.cs", "AcceptInviteAsync#1c1f6b7d", "invite code acceptance (capability + self/expiry checks)"),
+        new("Services/HouseholdMemberService.cs", "AddMemberAsync#72cf3b30", "cross-household email uniqueness (boolean only)"),
+        new("Services/HouseholdRequestService.cs", "GetDataAsync#f8038eba", "site-admin household list gated by SiteAdmin policy"),
+        new("Services/HouseholdRequestService.cs", "ApproveAsync#fd801409", "site-admin cross-tenant email uniqueness (boolean only)"),
+        new("Services/HouseholdRequestService.cs", "CreateHouseholdAsync#95c70f93", "site-admin cross-tenant email uniqueness (boolean only)"),
+        new("Services/LoginProfileService.cs", "RefreshAsync#e5a709d4", "OAuth OnCreatingTicket identity lookup from Google email"),
+        new("Services/RecipeService.cs", "GetRecipesFromConnectedHouseholdAsync#d7486f63", "connected-household recipe list gated by AreHouseholdsConnectedAsync"),
+        new("Services/RecipeService.cs", "GetConnectedRecipeAsync#c858e81a", "connected-household recipe detail gated by AreHouseholdsConnectedAsync"),
+        new("Services/RecipeService.cs", "GetSourceImagePathAsync#e106ceaf", "connected-household copy source image gated by AreHouseholdsConnectedAsync"),
+        new("Services/RecipeService.cs", "CopyRecipeRowAsync#7940aa02", "connected-household copy source row gated by AreHouseholdsConnectedAsync"),
+        new("Services/SetupService.cs", "CreateHouseholdAsync#7bdf7dcd", "first-run setup identity check gated by IsSetupCompleteAsync"),
+    ];
 
     /// <summary>
-    /// The inventory's <c>bypass:</c> rows. The first cell is <c>`file:line` `Member#fingerprint`</c>; a row with no
-    /// site id parses with an empty one, which matches no bypass.
+    /// Fact 2's matcher: each bypass pairs with one entry of the same file and site id, as multisets. Returns the
+    /// bypasses left with no entry (unlisted) and the entries left with no bypass (stale), both empty when they match.
     /// </summary>
-    internal static List<InventoryRow> InventoryBypassRows(string markdown) =>
-        Regex.Matches(markdown, @"^\|\s*`(?<loc>[^`]+:\d+)`(?:\s*`(?<site>[^`]*)`)?\s*\|.*?\|\s*bypass:", RegexOptions.Multiline)
-            .Select(m => new InventoryRow(m.Groups["loc"].Value, m.Groups["site"].Value))
-            .ToList();
-
-    /// <summary>
-    /// Fact 2's matcher: each bypass pairs with one row of the same file and site id, as multisets. Returns the
-    /// bypasses left with no row (unlisted) and the rows left with no bypass (stale), both empty when they match.
-    /// </summary>
-    internal static (List<string> Unlisted, List<string> Stale) MatchBypassesToRows(
-        IEnumerable<(string File, FilterCall Call)> bypasses, IEnumerable<InventoryRow> rows)
+    internal static (List<string> Unlisted, List<string> Stale) MatchBypassesToEntries(
+        IEnumerable<(string File, FilterCall Call)> bypasses, IEnumerable<BypassEntry> entries)
     {
-        var open = rows.GroupBy(r => (r.File, r.SiteId)).ToDictionary(g => g.Key, g => new Queue<InventoryRow>(g));
+        var open = entries.GroupBy(r => (r.File, r.SiteId)).ToDictionary(g => g.Key, g => new Queue<BypassEntry>(g));
         var unlisted = new List<string>();
         foreach (var (file, call) in bypasses)
         {
@@ -277,14 +300,8 @@ public class TenantFilterArchitectureTests
             else
                 unlisted.Add($"{file}:{call.StatementLine} `{call.SiteId}`  {call.Statement}");
         }
-        var stale = open.Values.SelectMany(q => q).Select(r => $"{r.Location} `{r.SiteId}`").ToList();
+        var stale = open.Values.SelectMany(q => q).Select(r => $"{r.File} `{r.SiteId}`").ToList();
         return (unlisted, stale);
-    }
-
-    private static string InventoryText()
-    {
-        var repoRoot = Path.GetFullPath(Path.Combine(TenantScopeArchitectureTests.AppSourceRoot(), "..", ".."));
-        return File.ReadAllText(Path.Combine(repoRoot, ".planning", "tenancy-bypass-inventory.md"));
     }
 
     [Fact]
@@ -331,21 +348,23 @@ public class TenantFilterArchitectureTests
     /// blanked).</para>
     /// </summary>
     [Fact]
-    public void Fact2_each_Tenant_bypass_in_src_matches_its_own_inventory_bypass_row()
+    public void Fact2_each_Tenant_bypass_in_src_matches_its_own_allowlist_entry()
     {
         var bypasses = AllFilterCalls().Where(c => c.Call.IsTenantBypass).ToList();
-        var rows = InventoryBypassRows(InventoryText());
 
         bypasses.Should().NotBeEmpty("the scan must see the bypasses the switch placed (guard the guard)");
-        rows.Should().NotBeEmpty("the inventory parser must see its `bypass:` rows (guard the guard)");
+        TenantBypassAllowlist.Should().NotBeEmpty("the allowlist must hold the reviewed bypasses (guard the guard)");
+        TenantBypassAllowlist.Should().OnlyContain(
+            e => !string.IsNullOrWhiteSpace(e.Gate) && Regex.IsMatch(e.SiteId, @"^\w+#[0-9a-f]{8}$"),
+            "every allowlist entry must carry a Member#8hex site id and a non-empty gate justification");
 
-        var (unlisted, stale) = MatchBypassesToRows(bypasses, rows);
+        var (unlisted, stale) = MatchBypassesToEntries(bypasses, TenantBypassAllowlist);
         using var scope = new AssertionScope();
         unlisted.Should().BeEmpty(
-            "every Tenant bypass in src needs its own `bypass:` row carrying its site id (M4, V6); add or re-point the " +
-            "row after reviewing the gate. Unlisted:\n" + string.Join("\n", unlisted));
+            "every Tenant bypass in src needs its own TenantBypassAllowlist entry carrying its site id (M4, V6); add or re-point the " +
+            "entry after reviewing the gate. Unlisted:\n" + string.Join("\n", unlisted));
         stale.Should().BeEmpty(
-            "every `bypass:` row must name a bypass in src by its site id; remove or re-point it. Stale:\n" +
+            "every TenantBypassAllowlist entry must name a bypass in src by its site id; remove or re-point it. Stale:\n" +
             string.Join("\n", stale));
     }
 
@@ -428,23 +447,6 @@ public class TenantFilterArchitectureTests
         calls.Where(c => c.IsTenantBypass && !c.PragmaAboveStatement).Select(c => c.StatementLine)
             .Should().Equal([10, 12, 17, 22], "only the first carries a reasoned pragma above its statement's first line");
         calls.Single(c => c.StatementLine == 19).IsTenantBypass.Should().BeFalse("soft delete alone is not a Tenant bypass");
-    }
-
-    [Fact]
-    public void NC_fact2_inventory_rows_are_parsed_by_classification_with_their_site_ids()
-    {
-        const string markdown = """
-            | file:line | expression (trimmed) | classification | gate / household source |
-            |---|---|---|---|
-            | `Services/A.cs:10` `Find#0a1b2c3d` | `Users.Where(…)` | bypass: identity resolution | the email claim |
-            | `Services/A.cs:20` | `x.HouseholdId == householdId` | caller-scoped (no change) | caller |
-            | `Services/B.cs:5` | `RunAs(h)` | RunAs: the swept household | rows |
-            | `Services/B.cs:9` | `Recipes.IgnoreQueryFilters(["Tenant"])` | bypass: connected recipes | AreHouseholdsConnectedAsync |
-            """;
-
-        InventoryBypassRows(markdown).Should().Equal(
-            new InventoryRow("Services/A.cs:10", "Find#0a1b2c3d"),
-            new InventoryRow("Services/B.cs:9", ""));
     }
 
     // The same-file substitution fact 2's per-file count missed (PR #121 review 1, codex): Remove() loses its bypass
@@ -534,28 +536,28 @@ public class TenantFilterArchitectureTests
         before.Select(b => b.Call.Member).Should().Equal(["Remove", "Keep"], "the member is the enclosing method");
         before[0].Call.SiteId.Should().NotBe(before[1].Call.SiteId,
             "the same statement text in two methods is two sites: the member is part of the id");
-        var rows = before.Select(b => new InventoryRow($"Services/S.cs:{b.Call.StatementLine}", b.Call.SiteId)).ToList();
+        var rows = before.Select(b => new BypassEntry("Services/S.cs", b.Call.SiteId, "gate")).ToList();
 
-        var same = MatchBypassesToRows(before, rows);
+        var same = MatchBypassesToEntries(before, rows);
         same.Unlisted.Should().BeEmpty();
         same.Stale.Should().BeEmpty();
 
-        var shifted = MatchBypassesToRows(Bypasses("Services/S.cs", MatcherShifted), rows);
+        var shifted = MatchBypassesToEntries(Bypasses("Services/S.cs", MatcherShifted), rows);
         shifted.Unlisted.Should().BeEmpty("a line shift, a re-flow and comment edits keep every site id");
         shifted.Stale.Should().BeEmpty();
 
-        var substituted = MatchBypassesToRows(Bypasses("Services/S.cs", MatcherSubstituted), rows);
+        var substituted = MatchBypassesToEntries(Bypasses("Services/S.cs", MatcherSubstituted), rows);
         substituted.Unlisted.Should().ContainSingle().Which.Should().StartWith("Services/S.cs:11 `Other#",
-            "the added bypass has no row, although its pragma is a verbatim copy and the file's count is unchanged");
-        substituted.Stale.Should().Equal([$"Services/S.cs:6 `{before[0].Call.SiteId}`"], "Remove()'s row names nothing now");
+            "the added bypass has no entry, although its pragma is a verbatim copy and the file's count is unchanged");
+        substituted.Stale.Should().Equal([$"Services/S.cs `{before[0].Call.SiteId}`"], "Remove()'s entry names nothing now");
 
-        var withGhost = rows.Append(new InventoryRow("Services/S.cs:40", "Gone#00000000")).ToList();
-        MatchBypassesToRows(before, withGhost).Stale.Should().Equal(["Services/S.cs:40 `Gone#00000000`"],
-            "a row whose site doesn't exist is stale");
-        var idless = MatchBypassesToRows(before, [rows[0], rows[1] with { SiteId = "" }]);
+        var withGhost = rows.Append(new BypassEntry("Services/S.cs", "Gone#00000000", "gate")).ToList();
+        MatchBypassesToEntries(before, withGhost).Stale.Should().Equal(["Services/S.cs `Gone#00000000`"],
+            "an entry whose site doesn't exist is stale");
+        var idless = MatchBypassesToEntries(before, [rows[0], rows[1] with { SiteId = "" }]);
         idless.Unlisted.Should().ContainSingle().Which.Should().StartWith($"Services/S.cs:17 `{before[1].Call.SiteId}`",
-            "a row without a site id matches nothing");
-        idless.Stale.Should().Equal(["Services/S.cs:17 ``"]);
+            "an entry without a site id matches nothing");
+        idless.Stale.Should().Equal(["Services/S.cs ``"]);
     }
 
     [Fact]
