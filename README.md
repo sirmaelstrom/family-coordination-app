@@ -84,8 +84,7 @@ docker compose up -d          # app is served on http://localhost:8080
 
 On local Windows a known .NET SDK 10.0 bug (MSB3552) can break the multi-stage
 build. If you hit it, use the workaround script (local `dotnet publish` +
-`Dockerfile.runtime-only`) — see
-[DOCKER-BUILD-WORKAROUND.md](DOCKER-BUILD-WORKAROUND.md):
+`Dockerfile.runtime-only`) in `docker-build.sh`:
 
 ```bash
 ./docker-build.sh [tag]       # default tag: latest
@@ -120,7 +119,7 @@ Calendar capability URLs are logged by any proxy that logs the request line. The
 - **Shopping Lists** — auto-generated from meal plans with ingredient
   consolidation
 - **Chores** — assignment, rotation, and household equity tracking
-- **Multi-Household** — family collaboration with role-based permissions and
+- **Multi-Household** — family collaboration with household membership and
   household-to-household recipe sharing
 - **Google OAuth** — secure authentication
 
