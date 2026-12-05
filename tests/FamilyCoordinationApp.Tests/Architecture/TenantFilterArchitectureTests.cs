@@ -248,7 +248,7 @@ public class TenantFilterArchitectureTests
 
     /// <summary>
     /// Every reviewed Tenant query-filter bypass in <c>src/FamilyCoordinationApp</c>, pinned by relative file path and
-    /// <c>Member#fingerprint</c> site id (replacing the prose table in <c>.planning/tenancy-bypass-inventory.md</c>).
+    /// <c>Member#fingerprint</c> site id.
     /// Adding or editing a bypass statement changes its site id and requires a deliberate edit here after reviewing its gate.
     /// </summary>
     internal sealed record BypassEntry(string File, string SiteId, string Gate);

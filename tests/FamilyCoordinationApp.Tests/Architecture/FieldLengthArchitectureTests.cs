@@ -24,12 +24,11 @@ namespace FamilyCoordinationApp.Tests.Architecture;
 /// <c>ConfigureWarnings</c> call), so the startup migrator does not refuse a model that drifted from the snapshot.</para>
 /// <para><b>Not covered:</b> a call that names the WRONG constant (<c>Room.Name</c> on the chore name column) passes
 /// both facts; a request record missing its attribute is not detected (no rule says which fields must carry one);
-/// and a limit declared some other way (<c>[StringLength]</c>/<c>[MaxLength]</c> on an entity,
-/// <c>HasColumnType("varchar(n)")</c>) is invisible to the scan.</para>
+/// and <c>HasColumnType("varchar(n)")</c> is invisible to the scan.</para>
 /// </summary>
 public sealed class FieldLengthArchitectureTests
 {
-    private static readonly Regex LimitCall = new(@"\b(HasMaxLength|MaxTextLength)\s*\(\s*(?!FieldLengths\.)", RegexOptions.Compiled);
+    private static readonly Regex LimitCall = new(@"\b(HasMaxLength|MaxTextLength|StringLength|MaxLength)\s*\(\s*(?!FieldLengths\.)", RegexOptions.Compiled);
     private static readonly Regex AnyLimitCall = new(@"\b(HasMaxLength|MaxTextLength)\s*\(", RegexOptions.Compiled);
     private static readonly Regex ColumnLimitCall = new(@"\bHasMaxLength\s*\(\s*FieldLengths\.(\w+)\.(\w+)", RegexOptions.Compiled);
 
@@ -104,6 +103,56 @@ public sealed class FieldLengthArchitectureTests
         }
     }
 
+    [Fact]
+    public void Every_validated_endpoint_request_member_carries_a_Display_name()
+    {
+        var endpointTypes = typeof(FamilyCoordinationApp.Endpoints.ApiValidation).Assembly.GetTypes()
+            .Where(t => (t.Namespace ?? "").StartsWith("FamilyCoordinationApp.Endpoints", StringComparison.Ordinal))
+            .ToList();
+
+        var checkedCount = 0;
+        var missingDisplay = new List<string>();
+
+        foreach (var type in endpointTypes)
+        {
+            foreach (var ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.Instance))
+            {
+                foreach (var param in ctor.GetParameters())
+                {
+                    var hasHouseAttr = param.GetCustomAttributes(inherit: true)
+                        .Any(a => a is FamilyCoordinationApp.Endpoints.MaxTextLengthAttribute
+                               or FamilyCoordinationApp.Endpoints.RequiredTextAttribute);
+                    if (!hasHouseAttr) continue;
+                    checkedCount++;
+                    var display = param.GetCustomAttribute<System.ComponentModel.DataAnnotations.DisplayAttribute>(inherit: true);
+                    if (string.IsNullOrWhiteSpace(display?.Name))
+                        missingDisplay.Add($"{type.FullName}.{param.Name}");
+                }
+            }
+
+            foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                var hasHouseAttr = prop.GetCustomAttributes(inherit: true)
+                    .Any(a => a is FamilyCoordinationApp.Endpoints.MaxTextLengthAttribute
+                           or FamilyCoordinationApp.Endpoints.RequiredTextAttribute);
+                if (!hasHouseAttr) continue;
+                checkedCount++;
+                var display = prop.GetCustomAttribute<System.ComponentModel.DataAnnotations.DisplayAttribute>(inherit: true);
+                if (string.IsNullOrWhiteSpace(display?.Name))
+                    missingDisplay.Add($"{type.FullName}.{prop.Name}");
+            }
+        }
+
+        using (new AssertionScope())
+        {
+            checkedCount.Should().BeGreaterThan(25, "guard the guard: reflection must find the validated endpoint request parameters");
+            missingDisplay.Should().BeEmpty(
+                "every [MaxTextLength] or [RequiredText] request parameter must pair with [Display(Name = ...)] so " +
+                "ApiValidation never leaks raw C# identifiers in 400 error messages. Missing:\n  " +
+                string.Join("\n  ", missingDisplay));
+        }
+    }
+
     // ── Negative controls: feed the detector known input ───────────────────────────────
 
     [Fact]
@@ -119,10 +168,11 @@ public sealed class FieldLengthArchitectureTests
         const string source = """
             public sealed record A([MaxTextLength(200)] string Name);
             public sealed record B([MaxTextLength(FieldLengths.Room.Name)] string Name);
+            public sealed record C([StringLength(100)] string Bio, [MaxLength(50)] string Tag);
             // a comment naming HasMaxLength(7) is not a use
             """;
 
-        LiteralLimits("Endpoints/X.cs", source).Should().Equal("Endpoints/X.cs:1");
+        LiteralLimits("Endpoints/X.cs", source).Should().Equal("Endpoints/X.cs:1", "Endpoints/X.cs:3", "Endpoints/X.cs:3");
     }
 
     private static IEnumerable<string> LiteralLimits(string relativePath, string source)
