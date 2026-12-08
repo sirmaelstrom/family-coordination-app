@@ -41,7 +41,10 @@
     try {
       images = await listImages();
     } catch (e) {
-      error = e instanceof ApiError ? `Couldn't load images (HTTP ${e.status}).` : "Couldn't load images.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load household images (HTTP ${e.status}):`, e.message);
+      }
+      error = "Couldn't load images right now.";
     } finally {
       loading = false;
     }
@@ -74,7 +77,7 @@
       {:else if images.length === 0}
         <div class="rc-picker-status">No images found. Upload an image first using the file picker.</div>
       {:else}
-        <p class="rc-picker-intro">Click an image to select it. These are all images uploaded for your household.</p>
+        <p class="rc-picker-intro">Previously uploaded household photos.</p>
         <div class="rc-picker-grid">
           {#each images as image (image)}
             <button

@@ -101,12 +101,12 @@ class MealPlanStore {
       this.error = null;
     },
     onLoadError: (e) => {
-      this.error =
-        e instanceof ApiError
-          ? `Failed to load the meal plan (HTTP ${e.status}).`
-          : e instanceof Error
-            ? e.message
-            : String(e);
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load meal plan (HTTP ${e.status}):`, e.message);
+        this.error = "Couldn't load the meal plan right now.";
+      } else {
+        this.error = e instanceof Error ? e.message : String(e);
+      }
     },
     onLoadIdle: () => {
       this.loading = false;

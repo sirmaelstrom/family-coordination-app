@@ -26,6 +26,7 @@
   import { boardStore } from '../state.svelte';
   import { showToast } from '#lib/shared/toast-store.svelte.ts';
   import IconPicker from './IconPicker.svelte';
+  import Icon from '#lib/shell/Icon.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
 
   interface Props {
@@ -229,7 +230,7 @@
                     aria-label="Edit {row.rollup.name}"
                     onclick={() => onEditRoom(row.rollup)}
                   >
-                    ✏️
+                    <Icon name="edit" size={18} />
                   </button>
                   <button
                     type="button"
@@ -237,7 +238,7 @@
                     aria-label="Delete {row.rollup.name}"
                     onclick={() => askDelete(row.id)}
                   >
-                    🗑️
+                    <Icon name="delete" size={18} />
                   </button>
                 </span>
               {/if}
@@ -408,11 +409,14 @@
     gap: 4px;
   }
   .ch-rm-iconbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font: inherit;
-    font-size: 1rem;
     line-height: 1;
     border: 1px solid var(--color-line-strong);
     background: transparent;
+    color: var(--color-text-muted);
     border-radius: var(--radius-sm);
     min-width: 40px;
     min-height: 40px;
@@ -421,9 +425,11 @@
   }
   .ch-rm-iconbtn:hover {
     background: var(--color-action-hover);
+    color: var(--color-text);
   }
   .ch-rm-iconbtn-danger:hover {
     border-color: var(--color-error);
+    color: var(--color-error);
   }
 
   /* ── Inline delete confirm (two-tap) ──────────────────────────────────────── */

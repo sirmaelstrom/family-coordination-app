@@ -31,24 +31,21 @@
         <a class="db-link" href="/chores">Set up the chore board</a>
       </div>
     {:else if attention === 0 && chores.upForGrabs === 0}
-      <p class="db-empty">All caught up — nothing needs attention 🎉</p>
+      <p class="db-empty">All caught up — nothing needs attention.</p>
     {:else}
       <div>
         {#if chores.overdue > 0}
-          <div class="db-stat-row">
-            <span class="db-stat-icon db-stat-overdue" aria-hidden="true">⚠️</span>
+          <div class="db-stat-row db-stat-overdue">
             <span><b>{chores.overdue}</b> overdue</span>
           </div>
         {/if}
         {#if chores.dueToday > 0}
-          <div class="db-stat-row">
-            <span class="db-stat-icon db-stat-due" aria-hidden="true">📅</span>
+          <div class="db-stat-row db-stat-due">
             <span><b>{chores.dueToday}</b> due today</span>
           </div>
         {/if}
         {#if chores.upForGrabs > 0}
           <div class="db-stat-row">
-            <span class="db-stat-icon" aria-hidden="true">✋</span>
             <span><b>{chores.upForGrabs}</b> up for grabs</span>
           </div>
         {/if}

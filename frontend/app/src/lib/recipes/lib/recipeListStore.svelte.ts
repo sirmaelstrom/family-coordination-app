@@ -77,12 +77,12 @@ class RecipeListStore {
       this.error = null;
     },
     onLoadError: (e) => {
-      this.error =
-        e instanceof ApiError
-          ? `Failed to load recipes (HTTP ${e.status}).`
-          : e instanceof Error
-            ? e.message
-            : String(e);
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load recipes (HTTP ${e.status}):`, e.message);
+        this.error = "Couldn't load recipes right now.";
+      } else {
+        this.error = e instanceof Error ? e.message : String(e);
+      }
     },
     onLoadIdle: () => {
       this.loading = false;

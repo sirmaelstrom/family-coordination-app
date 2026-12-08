@@ -121,9 +121,9 @@ describe('meal plan: slots come only from the board for the week on screen', () 
 
   it('shows the error with Retry, and no slots, when the other week failed to load', () => {
     store.weekStart = W2;
-    store.error = 'Failed to load the meal plan (HTTP 500).';
+    store.error = "Couldn't load the meal plan right now.";
     const html = draw(`?view=day&date=${MONDAY}`);
-    expect(html).toContain('Failed to load the meal plan (HTTP 500).');
+    expect(html).toContain("Couldn't load the meal plan right now.");
     expect(html).toMatch(/<button[^>]*class="mp-retry[^"]*"[^>]*>Retry<\/button>/);
     expect(emptySlots(html)).toBe(0);
     expect(html).not.toContain(LOADING);

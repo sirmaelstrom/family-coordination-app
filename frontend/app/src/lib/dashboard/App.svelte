@@ -59,7 +59,7 @@
     </div>
   {:else if store.data}
     <div class="db-welcome">
-      <h1 class="db-welcome-title">Welcome back, {store.data.greetingName}! 👋</h1>
+      <h1 class="db-welcome-title">Welcome back, {store.data.greetingName}!</h1>
       <p class="db-welcome-sub">{store.data.householdName} • {formatLongDate(store.data.today)}</p>
     </div>
 

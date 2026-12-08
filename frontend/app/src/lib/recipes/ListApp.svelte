@@ -87,10 +87,6 @@
     void goto(resolve('/recipes/new'));
   }
 
-  function handleAddToMealPlan(name: string): void {
-    showToast({ message: `Add '${name}' to meal plan — feature in development.`, kind: 'info' });
-  }
-
   async function handleCopy(recipeId: number): Promise<void> {
     if (store.selectedConnectedId == null) return;
     try {
@@ -253,7 +249,6 @@
   onEdit={handleEdit}
   onDelete={requestDelete}
   onCopy={handleCopy}
-  onAddToMealPlan={handleAddToMealPlan}
 />
 
 <ImportDialog

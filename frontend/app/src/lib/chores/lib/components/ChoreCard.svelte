@@ -85,18 +85,16 @@
     BigJob: 3,
   };
 
-  // ── Dueness pill copy (server `dueState`) ────────────────────────────────
-  const DUE_LABEL: Record<DueState, string> = {
+  // ── Dueness pill copy (actionable server `dueState` only) ───────────────
+  const ACTIONABLE_DUE_LABEL: Partial<Record<DueState, string>> = {
     overdue: 'Overdue',
     dueToday: 'Due today',
-    scheduled: 'Scheduled',
-    notDue: 'On track',
   };
 
   let effortLabel = $derived(EFFORT_LABEL[chore.effortTier]);
   let effortDots = $derived(EFFORT_DOTS[chore.effortTier]);
   let effortPointsLabel = $derived(`${chore.effortPoints} pt${chore.effortPoints === 1 ? '' : 's'}`);
-  let dueLabel = $derived(DUE_LABEL[chore.dueState]);
+  let dueLabel = $derived(ACTIONABLE_DUE_LABEL[chore.dueState] ?? null);
 
   // colorTier (fresh|mid|due|overdue) is the decay accent — server-computed.
   let tier = $derived<ColorTier>(chore.colorTier);
@@ -300,7 +298,9 @@
       <h3 class="ch-card-name">
         {#if chore.icon}<span class="ch-card-icon" aria-hidden="true">{chore.icon}</span>{/if}{chore.name}
       </h3>
-      <span class="ch-pill ch-pill-{tier}" title="Due state: {dueLabel}">{dueLabel}</span>
+      {#if dueLabel}
+        <span class="ch-pill ch-pill-{tier}" title="Due state: {dueLabel}">{dueLabel}</span>
+      {/if}
     </div>
 
     {#if chore.description}

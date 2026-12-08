@@ -55,10 +55,10 @@
       error = null;
     },
     onLoadError: (e) => {
-      error =
-        e instanceof ApiError
-          ? `Couldn't load this recipe (HTTP ${e.status}).`
-          : "Couldn't load this recipe right now.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load recipe detail (HTTP ${e.status}):`, e.message);
+      }
+      error = "Couldn't load this recipe right now.";
     },
     onLoadIdle: () => {
       loading = false;

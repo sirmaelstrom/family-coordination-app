@@ -89,12 +89,12 @@
       // The response→outcome decision ladder lives in importFlow.decodePreview.
       outcome = decodePreview(await previewImport(url.trim(), force));
     } catch (e) {
+      if (e instanceof ApiError) {
+        console.warn(`Recipe import preview failed (HTTP ${e.status}):`, e.message);
+      }
       outcome = {
         kind: 'error',
-        message:
-          e instanceof ApiError
-            ? `Import failed (HTTP ${e.status}).`
-            : 'An error occurred during import.',
+        message: "Couldn't import that recipe right now.",
         offerManual: true,
       };
     } finally {
@@ -113,10 +113,10 @@
       const created = await createRecipe(body);
       onImported(created.recipeId);
     } catch (e) {
-      confirmError =
-        e instanceof ApiError
-          ? `Could not save the recipe (HTTP ${e.status}).`
-          : 'An error occurred while saving the recipe.';
+      if (e instanceof ApiError) {
+        console.warn(`Recipe import save failed (HTTP ${e.status}):`, e.message);
+      }
+      confirmError = "Couldn't save the recipe right now.";
       confirming = false;
     }
   }

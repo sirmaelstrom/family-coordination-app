@@ -27,7 +27,6 @@
     onEdit: (recipeId: number) => void;
     onDelete: (summary: RecipeListItemDto) => void;
     onCopy: (recipeId: number) => Promise<void>;
-    onAddToMealPlan: (name: string) => void;
   }
 
   let {
@@ -40,7 +39,6 @@
     onEdit,
     onDelete,
     onCopy,
-    onAddToMealPlan,
   }: Props = $props();
 
   let detail = $state<RecipeFullDto | null>(null);
@@ -79,10 +77,10 @@
       error = null;
     },
     onLoadError: (e) => {
-      error =
-        e instanceof ApiError
-          ? `Couldn't load this recipe (HTTP ${e.status}).`
-          : "Couldn't load this recipe right now.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load recipe detail (HTTP ${e.status}):`, e.message);
+      }
+      error = "Couldn't load this recipe right now.";
     },
     onLoadIdle: () => {
       loading = false;
@@ -267,9 +265,6 @@
       {:else}
         <button type="button" class="rc-btn-solid rc-full" onclick={() => detail && onEdit(detail.recipeId)}>
           Edit Recipe
-        </button>
-        <button type="button" class="rc-btn-outline rc-full" onclick={() => detail && onAddToMealPlan(detail.name)}>
-          Add to Meal Plan
         </button>
         <button type="button" class="rc-btn-text-danger rc-full" onclick={() => summary && onDelete(summary)}>
           Delete Recipe
@@ -551,7 +546,6 @@
     width: 100%;
   }
   .rc-btn-solid,
-  .rc-btn-outline,
   .rc-btn-text-danger {
     font: inherit;
     padding: 10px 20px;
@@ -571,14 +565,6 @@
   .rc-btn-solid:disabled {
     opacity: 0.6;
     cursor: default;
-  }
-  .rc-btn-outline {
-    border: 1px solid var(--color-secondary);
-    background: transparent;
-    color: var(--color-secondary);
-  }
-  .rc-btn-outline:hover {
-    background: var(--color-action-hover);
   }
   .rc-btn-text-danger {
     border: none;

@@ -22,7 +22,7 @@
             <div class="con-row-date">Connected {formatConnectedDate(family.connectedAt)}</div>
           </div>
           <button type="button" class="con-btn-danger" onclick={() => store.askDisconnect(family)}>
-            🔗 Stop Sharing
+            Stop Sharing
           </button>
         </li>
       {/each}

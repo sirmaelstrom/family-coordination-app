@@ -163,26 +163,25 @@
       <button type="button" class="ch-ledger-retry" onclick={onRetry}>Retry</button>
     </div>
   {:else if loading && ledger == null}
-    <div class="ch-ledger-state">Loading the ledger…</div>
+    <div class="ch-ledger-state">Loading history…</div>
   {:else if ledger != null && hasAnyRecord}
     <!-- ── Masthead ─────────────────────────────────────────────────────── -->
     <header class="ch-ledger-masthead">
       <span class="ch-ledger-hero-num">{totalEntries}</span>
       <span class="ch-ledger-hero-lab">
-        {totalEntries === 1 ? 'chore written down' : 'chores written down'}
+        {totalEntries === 1 ? 'chore done' : 'chores done'}
       </span>
       <p class="ch-ledger-sub">
-        Every chore in this house, the moment it happened — from {dayLabel(ledger.windowStartLocal)} through today.
+        Completed chores from {dayLabel(ledger.windowStartLocal)} through today.
       </p>
     </header>
 
-    <!-- ── The weave ────────────────────────────────────────────────────── -->
+    <!-- ── Activity ─────────────────────────────────────────────────────── -->
     {#if weaveWeeks.length > 0}
-      <section class="ch-ledger-weave-wrap" aria-label="The weave — one mark per finished chore, day by day">
-        <h3 class="ch-ledger-sec-h">The weave</h3>
+      <section class="ch-ledger-weave-wrap" aria-label="Activity — completed chores by day">
+        <h3 class="ch-ledger-sec-h">Activity</h3>
         <p class="ch-ledger-sec-sub">
-          One stitch per finished chore. Thin days are thin; empty days are empty; a hollow ring is a beat that
-          was expected but missed.
+          One dot per completed chore; dashed boxes were missed.
         </p>
         <div class="ch-ledger-weave">
           <div class="ch-ledger-dow" aria-hidden="true">
@@ -215,26 +214,28 @@
       </section>
     {/if}
 
-    <!-- ── Gone quiet ───────────────────────────────────────────────────── -->
+    <!-- ── Missed recently ──────────────────────────────────────────────── -->
     {#if goneQuiet.length > 0}
-      <section class="ch-ledger-quiet" aria-label="Gone quiet">
-        <h3 class="ch-ledger-sec-h">Gone quiet</h3>
+      <section class="ch-ledger-quiet" aria-label="Missed recently">
+        <h3 class="ch-ledger-sec-h">Missed recently</h3>
         <p class="ch-ledger-sec-sub">
-          Silences in the record — chores that stopped appearing. A gap belongs to the chore, never to a person.
+          Chores that haven't been done in a while.
         </p>
         <ul class="ch-ledger-quiet-list">
           {#each goneQuiet as q (q.choreName)}
             <li class="ch-ledger-qcard">
               <div class="ch-ledger-qhead">
                 <span class="ch-ledger-qname">{q.choreName}</span>
-                <span class="ch-ledger-pill" class:soft={q.reason === 'slipped'}>{q.reason}</span>
+                <span class="ch-ledger-pill" class:soft={q.reason === 'slipped'}>
+                  {q.reason === 'snoozed' ? 'Snoozed' : 'Missed'}
+                </span>
               </div>
               <p class="ch-ledger-qmeta">
                 {q.cadenceLabel} ·
                 {#if q.lastCompletedLocalDate}
-                  last written {dayLabel(q.lastCompletedLocalDate)}
+                  last done {dayLabel(q.lastCompletedLocalDate)}
                 {:else}
-                  never written down yet
+                  never done yet
                 {/if}
               </p>
             </li>
@@ -243,10 +244,10 @@
       </section>
     {/if}
 
-    <!-- ── The record (feed) ────────────────────────────────────────────── -->
+    <!-- ── History (feed) ───────────────────────────────────────────────── -->
     {#if feedWeeks.length > 0}
-      <section class="ch-ledger-record" aria-label="The record — newest first">
-        <h3 class="ch-ledger-sec-h">The record</h3>
+      <section class="ch-ledger-record" aria-label="History — newest first">
+        <h3 class="ch-ledger-sec-h">History</h3>
         {#each feedWeeks as week (week.weekStartLocal)}
           <div class="ch-ledger-wksep">
             <span class="ch-ledger-wl">Week of {dayLabel(week.weekStartLocal)}</span>
@@ -272,26 +273,20 @@
                 <div class="ch-ledger-ghost">
                   <span class="ch-ledger-ghost-mark" aria-hidden="true">◌</span>
                   <span class="ch-ledger-ghost-text">
-                    <b>{ghost.choreName}</b> was due around here —
-                    {ghost.reason === 'snoozed'
-                      ? "it's snoozed, so it isn't asking anyone"
-                      : 'this beat slipped by'}.
+                    <b>{ghost.choreName}</b> —
+                    {ghost.reason === 'snoozed' ? 'Snoozed' : 'Missed'}.
                   </span>
                 </div>
               {/each}
             </div>
           {/each}
         {/each}
-        <p class="ch-ledger-colophon">
-          This ledger keeps deeds, not scores. Hollow marks are questions for the house — never verdicts on a
-          person.
-        </p>
       </section>
     {/if}
   {:else}
     <div class="ch-ledger-state">
-      <p class="ch-ledger-empty-head">The ledger is empty.</p>
-      <p>It fills in as chores get completed — every deed, the moment it happens.</p>
+      <p class="ch-ledger-empty-head">No history yet.</p>
+      <p>Completed chores will appear here as they get done.</p>
     </div>
   {/if}
 </div>
@@ -585,16 +580,6 @@
     font-style: normal;
     font-weight: 500;
     color: var(--color-text);
-  }
-  .ch-ledger-colophon {
-    margin: 16px 0 0;
-    padding-top: 12px;
-    border-top: 2px solid var(--color-line-strong);
-    text-align: center;
-    font-size: 0.75rem;
-    font-style: italic;
-    color: var(--color-text-muted);
-    line-height: 1.6;
   }
 
   /* ── Loading / empty / error ────────────────────────────────────────────── */

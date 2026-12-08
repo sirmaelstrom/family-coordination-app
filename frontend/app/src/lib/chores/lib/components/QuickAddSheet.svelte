@@ -122,7 +122,7 @@
 
   const CADENCES: { id: Cadence; label: string }[] = [
     { id: 'once', label: 'Just once' },
-    { id: 'everyN', label: 'Every N days' },
+    { id: 'everyN', label: 'Every few days' },
     { id: 'days', label: 'Specific day(s)' },
   ];
 

@@ -8,6 +8,7 @@
   // disabled while a row is being edited (typing in inputs must not start a drag).
   import type { IngredientRow, IngredientUpdate } from '../recipeEditStore.svelte';
   import { formatExactQuantity } from '../quantity';
+  import Icon from '#lib/shell/Icon.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
 
   interface Props {
@@ -116,8 +117,6 @@
   }
 </script>
 
-<h3 class="rc-list-title">Ingredients ({ingredients.length})</h3>
-
 {#if ingredients.length === 0}
   <div class="rc-list-empty">No ingredients yet. Use the form above to add ingredients.</div>
 {:else}
@@ -194,15 +193,17 @@
           </div>
           <div class="rc-ing-actions">
             <span class="rc-cat-chip" style="--chip-color: {categoryColor(ing.category)}">{ing.category}</span>
-            <button type="button" class="rc-ing-btn" aria-label="Edit ingredient" onclick={() => startEdit(ing)}
-              >✎</button
-            >
+            <button type="button" class="rc-ing-btn" aria-label="Edit ingredient" onclick={() => startEdit(ing)}>
+              <Icon name="edit" size={18} />
+            </button>
             <button
               type="button"
               class="rc-ing-btn rc-ing-del"
               aria-label="Delete ingredient"
-              onclick={() => onRemove(ing.id)}>🗑</button
+              onclick={() => onRemove(ing.id)}
             >
+              <Icon name="delete" size={18} />
+            </button>
           </div>
         {/if}
       </li>
@@ -211,11 +212,6 @@
 {/if}
 
 <style>
-  .rc-list-title {
-    margin: 0 0 8px;
-    font-size: 1rem;
-    font-weight: 500;
-  }
   .rc-list-empty {
     padding: 12px 16px;
     border-radius: var(--radius-sm);
@@ -230,27 +226,27 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    min-height: 60px;
+    min-height: 48px;
   }
   .rc-ing-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 12px;
+    padding: 10px 4px;
     background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-1);
+    border-bottom: 1px solid var(--color-divider);
     cursor: grab;
+  }
+  .rc-ing-item:last-child {
+    border-bottom: none;
   }
   .rc-ing-item:active {
     cursor: grabbing;
   }
   .rc-ing-editing {
     cursor: default;
-    border-color: var(--color-primary);
+    padding: 12px 4px;
   }
   .rc-ing-editing:active {
     cursor: default;

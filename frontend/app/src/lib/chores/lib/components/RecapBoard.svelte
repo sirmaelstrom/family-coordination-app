@@ -167,7 +167,7 @@
       {#if current.fallingBehind.length > 0}
         <!-- Needs attention — names CHORES, not people (M12/MN8). Same list the digest sends. -->
         <div class="ch-recap-attention">
-          <span class="ch-recap-attention-label">⏰ Needs attention</span>
+          <span class="ch-recap-attention-label">Needs attention</span>
           <ul class="ch-recap-chips">
             {#each current.fallingBehind as name (name)}
               <li class="ch-recap-chip">{name}</li>
@@ -275,7 +275,7 @@
         </div>
         {#if milestones.firstEvers.length > 0}
           <div class="ch-recap-firsts">
-            <span class="ch-recap-firsts-label">🌱 First time this season</span>
+            <span class="ch-recap-firsts-label">First time this season</span>
             <ul class="ch-recap-chips">
               {#each milestones.firstEvers as first (first.choreName + first.localDate)}
                 <li class="ch-recap-chip solid">{first.choreName}</li>
@@ -331,13 +331,15 @@
     {#if goneQuiet.length > 0}
       <section class="ch-recap-quiet" aria-label="Quiet corners">
         <h3 class="ch-recap-trend-title">Quiet corners</h3>
-        <p class="ch-recap-trend-sub">Chores that have gone quiet — a gap belongs to the chore, never a person.</p>
+        <p class="ch-recap-trend-sub">Chores that haven't been done in a while.</p>
         <ul class="ch-recap-quiet-list">
           {#each goneQuiet as q (q.choreName)}
             <li class="ch-recap-qcard">
               <div class="ch-recap-qhead">
                 <span class="ch-recap-qname">{q.choreName}</span>
-                <span class="ch-recap-pill" class:soft={q.reason === 'slipped'}>{q.reason}</span>
+                <span class="ch-recap-pill" class:soft={q.reason === 'slipped'}>
+                  {q.reason === 'snoozed' ? 'Snoozed' : 'Missed'}
+                </span>
               </div>
               <p class="ch-recap-qmeta">
                 {q.cadenceLabel} ·

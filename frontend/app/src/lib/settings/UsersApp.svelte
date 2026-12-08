@@ -99,10 +99,8 @@
                 <span class="set-member-name">{m.displayName}</span>
               {/if}
             </div>
-            <div class="set-row-actions">
-              {#if isSelf(m)}
-                <span class="set-muted-note">Cannot modify self</span>
-              {:else}
+            {#if !isSelf(m)}
+              <div class="set-row-actions">
                 {#if canDisable(m)}
                   <button type="button" class="set-btn-text set-warn" onclick={() => store.toggle(m.userId, false)}>Disable</button>
                 {:else if canEnable(m)}
@@ -111,8 +109,8 @@
                 {#if canDelete(m)}
                   <button type="button" class="set-btn-text set-danger-text" onclick={() => askDelete(m)}>Delete</button>
                 {/if}
-              {/if}
-            </div>
+              </div>
+            {/if}
           </div>
         {/each}
       </div>
@@ -273,10 +271,6 @@
   }
   .set-danger-text {
     color: var(--color-error);
-  }
-  .set-muted-note {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
   }
   .set-skeleton,
   .set-error {

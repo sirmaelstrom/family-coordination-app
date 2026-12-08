@@ -93,7 +93,7 @@
 
     <div class="rc-dialog-body">
       <p class="rc-bulk-intro">
-        Paste multiple ingredients (one per line). Each line is parsed into structured fields.
+        Paste ingredients, one per line. We'll split amounts and units automatically.
       </p>
       <textarea
         class="rc-input rc-bulk-textarea"
@@ -104,9 +104,9 @@
       ></textarea>
 
       {#if parsing}
-        <p class="rc-bulk-status">Parsing…</p>
+        <p class="rc-bulk-status">Reading ingredients…</p>
       {:else if parsed.length > 0}
-        <p class="rc-bulk-status">Parsed Ingredients ({parsed.length})</p>
+        <p class="rc-bulk-status">Ingredients preview ({parsed.length})</p>
         <div class="rc-bulk-list">
           {#each parsed as p, i (i)}
             <div class="rc-bulk-row">
@@ -124,7 +124,7 @@
                 <div class="rc-bulk-note"><strong>Notes:</strong> {p.notes}</div>
               {/if}
               {#if !p.isComplete}
-                <div class="rc-bulk-warn">Incomplete parse — review and edit after import.</div>
+                <div class="rc-bulk-warn">Check this line after adding — amount or unit wasn't clear.</div>
               {/if}
             </div>
           {/each}

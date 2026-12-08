@@ -51,7 +51,7 @@
       </label>
       <label class="set-field">
         <span>Emoji</span>
-        <input type="text" bind:value={iconEmoji} class="set-input" placeholder="e.g., meat_on_bone" />
+        <input type="text" bind:value={iconEmoji} class="set-input" placeholder="e.g., 🥩" />
       </label>
       <label class="set-field">
         <span>Color</span>

@@ -143,7 +143,7 @@
     servingsEntry?.recipe?.servings != null && servingsEntry.recipe.servings > 0
       ? `Cooking for how many? (the recipe serves ${servingsEntry.recipe.servings}) — blank to cook it as written`
       : servingsEntry?.recipe
-        ? 'Cooking for how many? (the recipe has no yield set, so this scales nothing) — blank to clear it'
+        ? "Cooking for how many? (this recipe doesn't list servings, so ingredient amounts won't scale) — blank to clear it"
         : 'Cooking for how many?',
   );
 

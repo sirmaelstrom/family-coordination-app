@@ -102,8 +102,9 @@ export async function submitFeedback(kind: FeedbackKind, message: string): Promi
  */
 function describeFailure(e: unknown): string {
   if (e instanceof ApiError) {
+    console.warn(`Feedback submit failed (HTTP ${e.status}):`, e.message);
     if (e.status === 403) return "You don't have access right now — the page will redirect shortly.";
-    return e.message || `Couldn't send your feedback (HTTP ${e.status}).`;
+    return e.message || "Couldn't send your feedback right now.";
   }
   return "Couldn't send your feedback — check your connection and try again.";
 }

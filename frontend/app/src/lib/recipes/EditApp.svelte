@@ -171,11 +171,13 @@
     <ImageSection onChooseExisting={() => (pickerOpen = true)} />
 
     <section class="rc-paper">
-      <h2 class="rc-section-title">Ingredients</h2>
+      <div class="rc-section-head">
+        <h2 class="rc-section-title">Ingredients ({store.ingredients.length})</h2>
+        <button type="button" class="rc-text-btn" onclick={() => (bulkOpen = true)}>Bulk Paste</button>
+      </div>
       <IngredientEntry
         categories={store.categories}
         onAdd={(i) => store.addIngredient(i)}
-        onBulkOpen={() => (bulkOpen = true)}
       />
       <IngredientList
         ingredients={store.ingredients}
@@ -193,7 +195,7 @@
         rows="10"
         bind:value={store.form.instructions}
         oninput={() => store.onEdit()}
-        placeholder="Supports Markdown formatting"
+        placeholder="Write step-by-step instructions…"
       ></textarea>
     </section>
 
@@ -301,10 +303,32 @@
     padding: 16px;
     margin-bottom: 16px;
   }
+  .rc-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .rc-section-head .rc-section-title {
+    margin: 0;
+  }
   .rc-section-title {
     margin: 0 0 12px;
     font-size: 1.125rem;
     font-weight: 500;
+  }
+  .rc-text-btn {
+    font: inherit;
+    background: transparent;
+    border: none;
+    color: var(--color-primary);
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .rc-text-btn:hover {
+    text-decoration: underline;
   }
   .rc-input {
     font: inherit;
