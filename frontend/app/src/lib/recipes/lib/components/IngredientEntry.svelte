@@ -11,10 +11,9 @@
   interface Props {
     categories: string[];
     onAdd: (input: NewIngredientInput) => void;
-    onBulkOpen: () => void;
   }
 
-  let { categories, onAdd, onBulkOpen }: Props = $props();
+  let { categories, onAdd }: Props = $props();
 
   const UNITS = [
     'cup', 'cups', 'tbsp', 'tsp', 'oz', 'lb', 'lbs', 'g', 'kg', 'ml', 'l',
@@ -115,12 +114,7 @@
   }
 </script>
 
-<section class="rc-paper">
-  <div class="rc-entry-head">
-    <h3 class="rc-entry-title">Add Ingredients</h3>
-    <button type="button" class="rc-text-btn" onclick={onBulkOpen}>⧉ Bulk Paste</button>
-  </div>
-
+<div class="rc-entry">
   <div class="rc-raw-row">
     <input
       type="text"
@@ -180,39 +174,11 @@
       </label>
     </div>
   {/if}
-</section>
+</div>
 
 <style>
-  .rc-paper {
-    background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-1);
-    padding: 16px;
-    margin-bottom: 16px;
-  }
-  .rc-entry-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  .rc-entry {
     margin-bottom: 12px;
-  }
-  .rc-entry-title {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 500;
-  }
-  .rc-text-btn {
-    font: inherit;
-    background: transparent;
-    border: none;
-    color: var(--color-primary);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-  .rc-text-btn:hover {
-    text-decoration: underline;
   }
   .rc-raw-row {
     display: flex;

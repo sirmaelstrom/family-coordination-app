@@ -260,7 +260,6 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
     min-height: 48px;
   }
   .set-row {
@@ -268,12 +267,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 10px 12px;
+    padding: 10px 4px;
     background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-1);
+    border-bottom: 1px solid var(--color-divider);
     cursor: grab;
+  }
+  .set-row:last-child {
+    border-bottom: none;
   }
   .set-row:active {
     cursor: grabbing;
@@ -281,7 +281,6 @@
   .set-row-muted {
     opacity: 0.65;
     cursor: default;
-    box-shadow: none;
   }
   .set-row-main {
     display: flex;

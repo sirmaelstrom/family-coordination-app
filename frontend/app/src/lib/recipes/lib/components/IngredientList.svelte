@@ -116,8 +116,6 @@
   }
 </script>
 
-<h3 class="rc-list-title">Ingredients ({ingredients.length})</h3>
-
 {#if ingredients.length === 0}
   <div class="rc-list-empty">No ingredients yet. Use the form above to add ingredients.</div>
 {:else}
@@ -211,11 +209,6 @@
 {/if}
 
 <style>
-  .rc-list-title {
-    margin: 0 0 8px;
-    font-size: 1rem;
-    font-weight: 500;
-  }
   .rc-list-empty {
     padding: 12px 16px;
     border-radius: var(--radius-sm);
@@ -230,27 +223,27 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    min-height: 60px;
+    min-height: 48px;
   }
   .rc-ing-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 12px;
+    padding: 10px 4px;
     background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-1);
+    border-bottom: 1px solid var(--color-divider);
     cursor: grab;
+  }
+  .rc-ing-item:last-child {
+    border-bottom: none;
   }
   .rc-ing-item:active {
     cursor: grabbing;
   }
   .rc-ing-editing {
     cursor: default;
-    border-color: var(--color-primary);
+    padding: 12px 4px;
   }
   .rc-ing-editing:active {
     cursor: default;
