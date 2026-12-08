@@ -167,7 +167,7 @@
       {#if current.fallingBehind.length > 0}
         <!-- Needs attention — names CHORES, not people (M12/MN8). Same list the digest sends. -->
         <div class="ch-recap-attention">
-          <span class="ch-recap-attention-label">⏰ Needs attention</span>
+          <span class="ch-recap-attention-label">Needs attention</span>
           <ul class="ch-recap-chips">
             {#each current.fallingBehind as name (name)}
               <li class="ch-recap-chip">{name}</li>
@@ -275,7 +275,7 @@
         </div>
         {#if milestones.firstEvers.length > 0}
           <div class="ch-recap-firsts">
-            <span class="ch-recap-firsts-label">🌱 First time this season</span>
+            <span class="ch-recap-firsts-label">First time this season</span>
             <ul class="ch-recap-chips">
               {#each milestones.firstEvers as first (first.choreName + first.localDate)}
                 <li class="ch-recap-chip solid">{first.choreName}</li>

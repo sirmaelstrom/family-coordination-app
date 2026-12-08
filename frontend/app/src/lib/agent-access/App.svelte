@@ -192,7 +192,7 @@
         </p>
         <div class="aa-reveal-row">
           <input class="aa-secret" type="text" readonly value={revealed.token} aria-label="New agent token" onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
-          <button type="button" class="aa-btn-primary" onclick={() => void copySecret()}>📋 Copy</button>
+          <button type="button" class="aa-btn-primary" onclick={() => void copySecret()}>Copy</button>
           <button type="button" class="aa-btn-outline" onclick={() => (revealed = null)}>Done</button>
         </div>
         <p class="aa-hint">Store it in the <code>FAMILYAPP_TOKEN</code> environment variable on the machine that runs the agent, then:</p>

@@ -18,7 +18,10 @@
     | 'dark'
     | 'logout'
     | 'chevron'
-    | 'menu';
+    | 'menu'
+    | 'edit'
+    | 'delete'
+    | 'add';
 
   const PATHS: Record<IconName, string> = {
     home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
@@ -50,6 +53,9 @@
     chevron: 'M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z',
     // hamburger — toggles the side-nav mini rail
     menu: 'M3 18h18v-2H3zm0-5h18v-2H3zm0-7v2h18V6z',
+    edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z',
+    delete: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z',
+    add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z',
   };
 
   export function iconPath(name: IconName): string {

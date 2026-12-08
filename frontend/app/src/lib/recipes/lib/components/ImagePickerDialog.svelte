@@ -41,7 +41,10 @@
     try {
       images = await listImages();
     } catch (e) {
-      error = e instanceof ApiError ? `Couldn't load images (HTTP ${e.status}).` : "Couldn't load images.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load household images (HTTP ${e.status}):`, e.message);
+      }
+      error = "Couldn't load images right now.";
     } finally {
       loading = false;
     }

@@ -16,7 +16,7 @@
   {:else if store.activeInvite}
     <div class="con-share">
       <div class="con-code">{store.activeInvite.code}</div>
-      <button type="button" class="con-btn-outline" onclick={() => store.copyCode()}>📋 Copy Code</button>
+      <button type="button" class="con-btn-outline" onclick={() => store.copyCode()}>Copy Code</button>
       <div class="con-expiry">Expires {formatExpiry(store.activeInvite.expiresAt)}</div>
       <button type="button" class="con-btn-danger" onclick={() => store.cancelActiveInvite()}>Cancel Invite</button>
     </div>

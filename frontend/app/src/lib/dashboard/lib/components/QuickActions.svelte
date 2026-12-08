@@ -4,13 +4,14 @@
   // intercepts the anchor for client-side nav. The /recipes/new shape matches the recipes
   // routes (WP-07).
   import { link, type StaticRouteId } from '#lib/shell/nav.ts';
+  import Icon, { type IconName } from '#lib/shell/Icon.svelte';
 
-  const ACTIONS: { href: StaticRouteId; icon: string; label: string }[] = [
-    { href: '/recipes/new', icon: '➕', label: 'New Recipe' },
-    { href: '/recipes', icon: '📖', label: 'Browse Recipes' },
-    { href: '/meal-plan', icon: '🗓️', label: 'This Week' },
-    { href: '/chores', icon: '🧹', label: 'Chores' },
-    { href: '/settings/users', icon: '👤', label: 'Invite Family' },
+  const ACTIONS: { href: StaticRouteId; icon: IconName; label: string }[] = [
+    { href: '/recipes/new', icon: 'add', label: 'New Recipe' },
+    { href: '/recipes', icon: 'recipes', label: 'Browse Recipes' },
+    { href: '/meal-plan', icon: 'meals', label: 'This Week' },
+    { href: '/chores', icon: 'chores', label: 'Chores' },
+    { href: '/settings/users', icon: 'people', label: 'Invite Family' },
   ];
 </script>
 
@@ -19,7 +20,7 @@
   <div class="db-quick-grid">
     {#each ACTIONS as action (action.href)}
       <a class="db-quick-btn" href={link(action.href)}>
-        <span aria-hidden="true">{action.icon}</span>
+        <Icon name={action.icon} size={18} />
         <span>{action.label}</span>
       </a>
     {/each}

@@ -37,12 +37,12 @@ class DeletedRecipesStore {
       this.error = null;
     },
     onLoadError: (e) => {
-      this.error =
-        e instanceof ApiError
-          ? e.message || `Couldn't load deleted recipes (HTTP ${e.status}).`
-          : e instanceof Error
-            ? e.message
-            : "Couldn't load deleted recipes.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load deleted recipes (HTTP ${e.status}):`, e.message);
+        this.error = e.message || "Couldn't load deleted recipes.";
+      } else {
+        this.error = e instanceof Error ? e.message : "Couldn't load deleted recipes.";
+      }
     },
     onLoadIdle: () => {
       this.loading = false;

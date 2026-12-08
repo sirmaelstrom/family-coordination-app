@@ -202,12 +202,10 @@
            come straight off the equity payload (no board cross-reference). -->
       <div class="ch-equity-outstanding" aria-label="Outstanding work">
         <div class="ch-equity-stat" aria-label="{equity.upForGrabsCount} up for grabs">
-          <span class="ch-equity-stat-icon" aria-hidden="true">🙋</span>
           <span class="ch-equity-stat-count">{equity.upForGrabsCount}</span>
           <span class="ch-equity-stat-label">up for grabs</span>
         </div>
         <div class="ch-equity-stat" aria-label="{equity.fallingBehindCount} falling behind">
-          <span class="ch-equity-stat-icon" aria-hidden="true">⏳</span>
           <span class="ch-equity-stat-count">{equity.fallingBehindCount}</span>
           <span class="ch-equity-stat-label">falling behind</span>
         </div>
@@ -514,10 +512,6 @@
     background: var(--color-surface);
     border: 1px dashed var(--color-line-strong);
     border-radius: var(--radius-sm);
-  }
-  .ch-equity-stat-icon {
-    font-size: 0.9375rem;
-    line-height: 1;
   }
   .ch-equity-stat-count {
     font-size: 0.9375rem;

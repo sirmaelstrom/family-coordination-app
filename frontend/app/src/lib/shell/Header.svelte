@@ -50,12 +50,11 @@
           <UserAvatar name={u.displayName} initials={u.initials} pictureUrl={u.pictureUrl} size={24} />
         </span>
       {/each}
-      <span
-        class="sh-sync"
-        class:sh-sync-offline={!presence.online}
-        title={presence.online ? 'Synced' : 'Offline — reconnecting…'}
-        aria-label={presence.online ? 'Synced' : 'Offline'}
-      ></span>
+      {#if !presence.online}
+        <span class="sh-sync-offline" role="status" title="Offline — reconnecting…">
+          Offline — reconnecting…
+        </span>
+      {/if}
     </div>
 
     <!-- In the header, not a FAB: reachable on mobile, and the bottom-right corner
@@ -150,15 +149,23 @@
   .sh-presence-away {
     opacity: 0.5;
   }
-  .sh-sync {
-    width: 8px;
-    height: 8px;
-    margin-left: 6px;
-    border-radius: 50%;
-    background: var(--color-success, #43a047);
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
-  }
   .sh-sync-offline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+  .sh-sync-offline::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
     background: var(--color-text-disabled, #9e9e9e);
   }
   .sh-icon-btn {

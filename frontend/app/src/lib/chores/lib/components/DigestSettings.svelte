@@ -89,10 +89,10 @@
       view = v;
       resetForm(v);
     } catch (e) {
-      loadError =
-        e instanceof ApiError
-          ? `Couldn't load digest settings (HTTP ${e.status}).`
-          : "Couldn't load digest settings right now.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load digest settings (HTTP ${e.status}):`, e.message);
+      }
+      loadError = "Couldn't load digest settings right now.";
     } finally {
       fetchInFlight = false;
     }

@@ -11,6 +11,7 @@
   import { showToast } from '#lib/shared/toast-store.svelte.ts';
   import CategoryEditDialog from './lib/components/CategoryEditDialog.svelte';
   import ConfirmDialog from '#lib/shared/ConfirmDialog.svelte';
+  import Icon from '#lib/shell/Icon.svelte';
 
   // ctx is provided by the Razor host; the store calls /api directly (household resolved server-side).
   let { ctx }: { ctx: ShellContext } = $props();
@@ -135,8 +136,12 @@
                 {/if}
               </div>
               <div class="set-row-actions">
-                <button type="button" class="set-icon-btn" aria-label="Edit category" onclick={() => openEdit(cat)}>✎</button>
-                <button type="button" class="set-icon-btn set-danger" aria-label="Delete category" onclick={() => askDelete(cat)}>🗑</button>
+                <button type="button" class="set-icon-btn" aria-label="Edit category" onclick={() => openEdit(cat)}>
+                  <Icon name="edit" size={18} />
+                </button>
+                <button type="button" class="set-icon-btn set-danger" aria-label="Delete category" onclick={() => askDelete(cat)}>
+                  <Icon name="delete" size={18} />
+                </button>
               </div>
             </li>
           {/each}

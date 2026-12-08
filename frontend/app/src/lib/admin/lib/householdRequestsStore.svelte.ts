@@ -102,7 +102,10 @@ class HouseholdRequestsStore {
 }
 
 function describe(e: unknown, action: string): string {
-  if (e instanceof ApiError) return e.message || `Couldn't ${action} (HTTP ${e.status}).`;
+  if (e instanceof ApiError) {
+    console.warn(`Household requests: couldn't ${action} (HTTP ${e.status}):`, e.message);
+    return e.message || `Couldn't ${action}.`;
+  }
   if (e instanceof Error) return e.message;
   return `Couldn't ${action}.`;
 }

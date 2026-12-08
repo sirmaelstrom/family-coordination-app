@@ -8,6 +8,7 @@
   // disabled while a row is being edited (typing in inputs must not start a drag).
   import type { IngredientRow, IngredientUpdate } from '../recipeEditStore.svelte';
   import { formatExactQuantity } from '../quantity';
+  import Icon from '#lib/shell/Icon.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
 
   interface Props {
@@ -192,15 +193,17 @@
           </div>
           <div class="rc-ing-actions">
             <span class="rc-cat-chip" style="--chip-color: {categoryColor(ing.category)}">{ing.category}</span>
-            <button type="button" class="rc-ing-btn" aria-label="Edit ingredient" onclick={() => startEdit(ing)}
-              >✎</button
-            >
+            <button type="button" class="rc-ing-btn" aria-label="Edit ingredient" onclick={() => startEdit(ing)}>
+              <Icon name="edit" size={18} />
+            </button>
             <button
               type="button"
               class="rc-ing-btn rc-ing-del"
               aria-label="Delete ingredient"
-              onclick={() => onRemove(ing.id)}>🗑</button
+              onclick={() => onRemove(ing.id)}
             >
+              <Icon name="delete" size={18} />
+            </button>
           </div>
         {/if}
       </li>

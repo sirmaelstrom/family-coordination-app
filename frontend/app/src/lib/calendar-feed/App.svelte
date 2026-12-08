@@ -70,7 +70,7 @@
   {#if s.url}
     <div class="cal-reveal">
       <input class="cal-url" type="text" readonly value={s.url} aria-label={kind === 'chores' ? 'Chores subscription link' : 'Meal plan subscription link'} onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
-      <button type="button" class="cal-btn-primary" onclick={() => void s.copyUrl()}>📋 Copy link</button>
+      <button type="button" class="cal-btn-primary" onclick={() => void s.copyUrl()}>Copy link</button>
     </div>
   {/if}
 

@@ -13,10 +13,10 @@
     type FeedbackKind,
   } from './feedback-store.svelte';
 
-  const KINDS: { value: FeedbackKind; label: string; icon: string }[] = [
-    { value: 'bug', label: 'Bug', icon: '🐛' },
-    { value: 'featureRequest', label: 'Feature request', icon: '💡' },
-    { value: 'general', label: 'General', icon: '💬' },
+  const KINDS: { value: FeedbackKind; label: string }[] = [
+    { value: 'bug', label: 'Bug' },
+    { value: 'featureRequest', label: 'Feature request' },
+    { value: 'general', label: 'General' },
   ];
 
   const COPY: Record<FeedbackKind, { label: string; placeholder: string }> = {
@@ -77,7 +77,6 @@
       {#each KINDS as k (k.value)}
         <label class="sh-kind" class:sh-kind-on={kind === k.value}>
           <input type="radio" name="feedback-kind" value={k.value} bind:group={kind} />
-          <span aria-hidden="true">{k.icon}</span>
           {k.label}
         </label>
       {/each}

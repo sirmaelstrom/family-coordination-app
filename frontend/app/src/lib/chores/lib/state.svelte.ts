@@ -209,12 +209,12 @@ class BoardStore {
       this.error = null;
     },
     onLoadError: (e) => {
-      this.error =
-        e instanceof ApiError
-          ? `Failed to load the chore board (HTTP ${e.status}).`
-          : e instanceof Error
-            ? e.message
-            : String(e);
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load chore board (HTTP ${e.status}):`, e.message);
+        this.error = "Couldn't load the chore board right now.";
+      } else {
+        this.error = e instanceof Error ? e.message : String(e);
+      }
     },
     onLoadIdle: () => {
       // A FIRST load retired by a write (e.g. a default-view save during the initial load) leaves no
@@ -580,10 +580,10 @@ class BoardStore {
         this.equityLoaded = !this.equityStale;
       }
     } catch (e) {
-      this.equityError =
-        e instanceof ApiError
-          ? `Couldn't load the equity view (HTTP ${e.status}).`
-          : "Couldn't load the equity view right now.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load board load (HTTP ${e.status}):`, e.message);
+      }
+      this.equityError = "Couldn't load the board load right now.";
     } finally {
       // Deliberately NO self-retry here. App.svelte's fetch-on-open effect already re-fires when
       // `equityLoading` clears while `equityLoaded` is false, so re-running from this finally would
@@ -636,10 +636,10 @@ class BoardStore {
       this.recap = result;
       this.recapLoaded = !this.recapStale;
     } catch (e) {
-      this.recapError =
-        e instanceof ApiError
-          ? `Couldn't load the recap (HTTP ${e.status}).`
-          : "Couldn't load the recap right now.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load look back (HTTP ${e.status}):`, e.message);
+      }
+      this.recapError = "Couldn't load the look back right now.";
     } finally {
       // No self-retry — App.svelte's effect owns that. See loadEquity.
       this.recapLoading = false;
@@ -679,10 +679,10 @@ class BoardStore {
       this.ledger = result;
       this.ledgerLoaded = !this.ledgerStale;
     } catch (e) {
-      this.ledgerError =
-        e instanceof ApiError
-          ? `Couldn't load the ledger (HTTP ${e.status}).`
-          : "Couldn't load the ledger right now.";
+      if (e instanceof ApiError) {
+        console.warn(`Failed to load chore history (HTTP ${e.status}):`, e.message);
+      }
+      this.ledgerError = "Couldn't load the chore history right now.";
     } finally {
       // No self-retry — App.svelte's effect owns that. See loadEquity.
       this.ledgerLoading = false;
