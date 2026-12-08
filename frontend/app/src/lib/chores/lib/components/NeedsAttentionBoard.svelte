@@ -139,7 +139,7 @@
       </div>
     {/if}
     <p class="ch-fit-note">
-      Matched to each chore’s weight and your own capacity setting — never to history.
+      Filtered to chores that fit your current capacity setting.
     </p>
   {/if}
 </div>

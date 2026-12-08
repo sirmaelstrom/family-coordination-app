@@ -98,8 +98,8 @@
 <div class="ch-equity">
   <header class="ch-equity-head">
     <div class="ch-equity-titles">
-      <h2 class="ch-equity-title">Physical board-load — {window === 'all' ? 'all time' : 'this week'}</h2>
-      <p class="ch-equity-sub">How the chore load has been shared — not a scoreboard.</p>
+      <h2 class="ch-equity-title">Chores done — {window === 'all' ? 'all time' : 'this week'}</h2>
+      <p class="ch-equity-sub">How completed chores have been shared across the household.</p>
     </div>
     <div class="ch-equity-windows" role="group" aria-label="Equity window">
       {#each WINDOWS as w (w.id)}
@@ -136,7 +136,7 @@
       {/each}
     </div>
     <p class="ch-cap-hint">
-      Sets your own expected share of physical chores — descriptive, not a target.
+      Adjusts your share on the chart and filters heavier chores in 'Fits me'.
     </p>
   </div>
 
@@ -228,12 +228,11 @@
        NO blended score (MN4); descriptive only, ordered by name (M6). Rides
        `equity.planning` — no new fetch (M7). -->
   {#if equity != null && hasPlanningSignal}
-    <section class="ch-plan" aria-label="System-building and coordination, all time">
+    <section class="ch-plan" aria-label="Planning and setup, all time">
       <header class="ch-plan-head">
-        <h3 class="ch-plan-title">System-building &amp; coordination — all time</h3>
+        <h3 class="ch-plan-title">Planning &amp; setup — all time</h3>
         <p class="ch-plan-sub">
-          Setup and coordination work, counted across all time — separate from the
-          physical load above, never blended into a single score.
+          Recipes, shopping lists, meal plans, and chore setup.
         </p>
       </header>
       <ul class="ch-plan-rows">

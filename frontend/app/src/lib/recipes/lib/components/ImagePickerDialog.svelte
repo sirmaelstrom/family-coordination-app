@@ -74,7 +74,7 @@
       {:else if images.length === 0}
         <div class="rc-picker-status">No images found. Upload an image first using the file picker.</div>
       {:else}
-        <p class="rc-picker-intro">Click an image to select it. These are all images uploaded for your household.</p>
+        <p class="rc-picker-intro">Previously uploaded household photos.</p>
         <div class="rc-picker-grid">
           {#each images as image (image)}
             <button
