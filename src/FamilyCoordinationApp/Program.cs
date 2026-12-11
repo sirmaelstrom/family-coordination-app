@@ -216,26 +216,8 @@ builder.Services.AddHttpClient("Gemini", client =>
 });
 builder.Logging.AddFilter("System.Net.Http.HttpClient.Gemini", LogLevel.Warning);
 
-// HttpClient for recipe scraping with Polly resilience
-builder.Services.AddHttpClient("RecipeScraper")
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-    {
-        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-    })
-    .AddStandardResilienceHandler(options =>
-    {
-        options.Retry.MaxRetryAttempts = 3;
-        options.Retry.BackoffType = DelayBackoffType.Exponential;
-        options.Retry.UseJitter = true;
-        options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(30);
-        options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(60);
-        options.CircuitBreaker.FailureRatio = 0.5;
-        options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(60);
-        options.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(30);
-    });
-
-// Named HttpClient for the Discord webhook digest sender (Chores v1.1 WP-06, M14). Mirrors the
-// RecipeScraper resilience profile; consumed by DiscordWebhookDigestSender via IHttpClientFactory.
+// Named HttpClient for the Discord webhook digest sender (Chores v1.1 WP-06, M14), consumed by
+// DiscordWebhookDigestSender via IHttpClientFactory.
 // No redirects (quest e9c2e497): DiscordWebhookUrl only vouches for the host it checked, so a 3xx from it must not
 // carry the POST to another host.
 builder.Services.AddHttpClient("DiscordWebhook")
@@ -393,6 +375,10 @@ builder.Services.AddAuthorization(options =>
     AgentAccess.AddPolicies(options);
 });
 
+// Rate limiting (ARTEX P0-4): global API/uploads/MCP/onboarding limits plus stricter named policies on auth,
+// invite /accept & /validate, recipe import, image uploads, and anonymous calendar feeds.
+builder.Services.AddAppRateLimiting(builder.Configuration);
+
 // Add services to the container.
 builder.Services.AddHttpContextAccessor();
 
@@ -430,14 +416,18 @@ if (app.Environment.IsDevelopment())
     await SeedData.SeedDevelopmentDataAsync(dbFactory);
 }
 
-// Forwarded headers MUST come first (for nginx reverse proxy)
-// Only trust proxies from Docker bridge networks and loopback (host nginx → container)
+// Forwarded headers MUST come first (for nginx reverse proxy).
+// Only trust proxies from Docker bridge networks and loopback (host nginx → container).
+// ForwardLimit = 1 peels only the single trusted nginx hop (rightmost X-Forwarded-For entry), so
+// attacker-injected leftmost entries and headers from untrusted peers are ignored.
 var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 1,
 };
 forwardedHeadersOptions.KnownProxies.Clear();
 forwardedHeadersOptions.KnownIPNetworks.Clear();
+forwardedHeadersOptions.KnownProxies.Add(IPAddress.IPv6Loopback);
 forwardedHeadersOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12)); // Docker bridge networks
 forwardedHeadersOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("127.0.0.0"), 8));   // Loopback
 app.UseForwardedHeaders(forwardedHeadersOptions);
@@ -569,6 +559,10 @@ app.Use(async (context, next) =>
 
 app.UseAuthorization();
 
+// Rate limiting runs after routing, authentication, and authorization so per-user and per-token (including /mcp
+// bearer-only) partitions see the resolved identity, while anonymous/auth routes partition by safely forwarded IP.
+app.UseRateLimiter();
+
 // Sets the request's tenant for endpoints marked RequireTenant() (fca-household-scope D3). AFTER authorization, so
 // the auth pipeline has already answered anonymous and non-whitelisted callers; unmarked endpoints pass through.
 app.UseMiddleware<CallerTenantMiddleware>();
@@ -611,7 +605,7 @@ app.MapFallbackToFile("/recipes/{**slug}", "index.html");
 app.MapFallbackToFile("/settings/{**slug}", "index.html");
 
 // Health check endpoint for Docker
-app.MapGet("/health", () => Results.Ok("healthy"));
+app.MapGet("/health", () => Results.Ok("healthy")).DisableRateLimiting();
 
 // Auth endpoint (minimal API) — the login/onboarding Razor Pages' sign-in forms POST here.
 // Login-CSRF hardening: initiating the OAuth challenge requires a valid antiforgery token (every sign-in
@@ -659,13 +653,13 @@ app.MapPost("/account/login-google", async (HttpContext context, IAntiforgery an
     }
     // The Challenge redirect to Google (and the callback path) is unchanged — only the initiation is gated.
     return Results.Challenge(properties, [GoogleDefaults.AuthenticationScheme]);
-});
+}).RequireRateLimiting(RateLimitPolicies.Auth);
 
 app.MapGet("/account/logout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.Redirect("/account/login");
-});
+}).RequireRateLimiting(RateLimitPolicies.Auth);
 
 app.Run();
 

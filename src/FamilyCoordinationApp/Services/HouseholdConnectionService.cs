@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
@@ -11,6 +12,8 @@ public class HouseholdConnectionService(
     ILogger<HouseholdConnectionService> logger,
     IHouseholdClock clock) : IHouseholdConnectionService
 {
+    public const string InvalidInviteError = "Invalid or expired invite code.";
+
     private const string InviteCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private const int InviteCodeLength = 6;
     private const int MaxCodeRetries = 10;
@@ -146,22 +149,10 @@ public class HouseholdConnectionService(
             .Include(i => i.Household)
             .FirstOrDefaultAsync(i => i.InviteCode == normalizedCode, cancellationToken);
 
-        if (invite == null)
+        if (invite == null || invite.IsUsed || invite.ExpiresAt <= clock.UtcNow)
         {
             RecordFailedAttempt(acceptingHouseholdId);
-            return (false, null, "Invalid invite code.");
-        }
-
-        if (invite.IsUsed)
-        {
-            RecordFailedAttempt(acceptingHouseholdId);
-            return (false, null, "This invite code has already been used.");
-        }
-
-        if (invite.ExpiresAt <= clock.UtcNow)
-        {
-            RecordFailedAttempt(acceptingHouseholdId);
-            return (false, null, "This invite code has expired.");
+            return (false, null, InvalidInviteError);
         }
 
         // Self-connection guard
@@ -189,6 +180,12 @@ public class HouseholdConnectionService(
     {
         var normalizedCode = code.Trim().ToUpperInvariant();
 
+        // Rate limiting check (same 5/hour per-household gate as ValidateInviteCodeAsync)
+        if (IsRateLimited(acceptingHouseholdId))
+        {
+            return (false, null, "Too many failed attempts. Please try again later.");
+        }
+
         await using var context = await dbFactory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
@@ -202,20 +199,23 @@ public class HouseholdConnectionService(
                 .Include(i => i.Household)
                 .FirstOrDefaultAsync(i => i.InviteCode == normalizedCode, cancellationToken);
 
-            if (invite == null)
-                return (false, null, "Invalid invite code.");
-
-            if (invite.IsUsed)
-                return (false, null, "This invite code has already been used.");
-
-            if (invite.ExpiresAt <= clock.UtcNow)
-                return (false, null, "This invite code has expired.");
+            if (invite == null || invite.IsUsed || invite.ExpiresAt <= clock.UtcNow)
+            {
+                RecordFailedAttempt(acceptingHouseholdId);
+                return (false, null, InvalidInviteError);
+            }
 
             if (invite.HouseholdId == acceptingHouseholdId)
+            {
+                RecordFailedAttempt(acceptingHouseholdId);
                 return (false, null, "You cannot connect to your own household.");
+            }
 
             if (await AreHouseholdsConnectedInternalAsync(context, invite.HouseholdId, acceptingHouseholdId, cancellationToken))
+            {
+                RecordFailedAttempt(acceptingHouseholdId);
                 return (false, null, "Your households are already connected.");
+            }
 
             // Mark invite as used
             invite.IsUsed = true;
@@ -259,12 +259,13 @@ public class HouseholdConnectionService(
         catch (ConcurrencyConflictException)
         {
             // The invite row changed between this read and the save. Its only writes mark it used (another accept,
-            // or the inviter cancelling or regenerating), so answer the documented "already used" outcome (200 with
+            // or the inviter cancelling or regenerating), so answer the unified invalid/expired outcome (200 with
             // Success = false), as a sequential second accept would, instead of a 409 (quest f1dc7a24).
             await transaction.RollbackAsync(cancellationToken);
+            RecordFailedAttempt(acceptingHouseholdId);
             logger.LogInformation("Invite accept for household {HouseholdId} lost a race; the code was used meanwhile",
                 acceptingHouseholdId);
-            return (false, null, "This invite code has already been used.");
+            return (false, null, InvalidInviteError);
         }
         catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException
         {
@@ -344,7 +345,7 @@ public class HouseholdConnectionService(
         {
             for (int i = 0; i < span.Length; i++)
             {
-                span[i] = charset[Random.Shared.Next(charset.Length)];
+                span[i] = charset[RandomNumberGenerator.GetInt32(charset.Length)];
             }
         });
     }

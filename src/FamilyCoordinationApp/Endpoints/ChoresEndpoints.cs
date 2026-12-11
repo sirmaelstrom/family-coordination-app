@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using System.Text;
+using FamilyCoordinationApp.Authorization;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
@@ -50,7 +51,7 @@ public static class ChoresEndpoints
         group.MapPost("/{choreId:int}/roster/assign", AssignRoster);
         group.MapPost("/{choreId:int}/roster/commit", CommitRoster);
         group.MapPost("/{choreId:int}/roster/leave", LeaveRoster);
-        group.MapPost("/{choreId:int}/photo", UploadChorePhoto);
+        group.MapPost("/{choreId:int}/photo", UploadChorePhoto).RequireRateLimiting(RateLimitPolicies.Upload);
 
         // Phase-14 checklist (subtasks): versionless / last-write-wins — NO version field on any of these.
         group.MapPost("/{choreId:int}/subtasks", CreateSubtask);

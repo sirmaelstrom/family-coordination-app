@@ -15,9 +15,8 @@ public sealed record FetchedImage(byte[] Bytes, string Extension, string Content
 public sealed record FetchedPage(string Html, Uri FinalUrl);
 
 /// <summary>
-/// The outbound fetch behind the agents' recipe import and recipe images (quest 8bfa42cf, design §6 "outbound
-/// fetch"). The browser import's <c>RecipeScraper</c> client follows redirects and checks only the first host's DNS
-/// answer; this one:
+/// The SSRF-hardened outbound fetch shared by both browser recipe import (<see cref="RecipeScraperService"/>)
+/// and the agents' recipe import and recipe images (quest 8bfa42cf, design §6 "outbound fetch"). It:
 /// <list type="bullet">
 /// <item>accepts https (and http) URLs on the default ports only, with no credentials in the URL;</item>
 /// <item>follows at most <see cref="MaxRedirects"/> redirects itself, re-checking every hop;</item>

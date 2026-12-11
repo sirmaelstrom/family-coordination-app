@@ -1,3 +1,5 @@
+using FamilyCoordinationApp.Authorization;
+using FamilyCoordinationApp.Services;
 using FamilyCoordinationApp.Services.Dtos;
 using FamilyCoordinationApp.Services.Interfaces;
 using FamilyCoordinationApp.Tenancy;
@@ -36,10 +38,10 @@ public static class SettingsConnectionsEndpoints
             .DisableAntiforgery();
 
         group.MapGet("/", GetConnections);
-        group.MapPost("/invite", GenerateInvite);
+        group.MapPost("/invite", GenerateInvite).RequireRateLimiting(RateLimitPolicies.Invite);
         group.MapDelete("/invite", CancelInvite);
-        group.MapPost("/validate", ValidateCode);
-        group.MapPost("/accept", AcceptCode);
+        group.MapPost("/validate", ValidateCode).RequireRateLimiting(RateLimitPolicies.Invite);
+        group.MapPost("/accept", AcceptCode).RequireRateLimiting(RateLimitPolicies.Invite);
         group.MapDelete("/connected/{householdId:int}", Disconnect);
 
         return app;
@@ -92,7 +94,7 @@ public static class SettingsConnectionsEndpoints
         // envelope and never let a null code reach the service's .Trim()).
         if (string.IsNullOrWhiteSpace(req.Code))
         {
-            return Results.Ok(new ValidateInviteResultDto(false, null, "Invalid invite code."));
+            return Results.Ok(new ValidateInviteResultDto(false, null, HouseholdConnectionService.InvalidInviteError));
         }
 
         var (isValid, householdName, error) = await connectionService.ValidateInviteCodeAsync(req.Code, caller.HouseholdId, ct);
@@ -108,7 +110,7 @@ public static class SettingsConnectionsEndpoints
     {
         if (string.IsNullOrWhiteSpace(req.Code))
         {
-            return Results.Ok(new AcceptInviteResultDto(false, null, "Invalid invite code."));
+            return Results.Ok(new AcceptInviteResultDto(false, null, HouseholdConnectionService.InvalidInviteError));
         }
 
         var (success, connectedName, error) = await connectionService.AcceptInviteAsync(req.Code, caller.HouseholdId, caller.UserId, ct);

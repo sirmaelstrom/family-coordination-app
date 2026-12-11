@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using FamilyCoordinationApp.Authorization;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
@@ -54,12 +55,12 @@ public static class RecipesEndpoints
         group.MapGet("/categories", GetCategories);
 
         // Images (literal)
-        group.MapPost("/images", UploadImage);
+        group.MapPost("/images", UploadImage).RequireRateLimiting(RateLimitPolicies.Upload);
         group.MapGet("/images", ListImages);
 
         // Import (literal). Scrapes + parses WITHOUT persisting; the SPA previews the result and confirms
         // via the plain create endpoint.
-        group.MapPost("/import/preview", PreviewImport);
+        group.MapPost("/import/preview", PreviewImport).RequireRateLimiting(RateLimitPolicies.RecipeImport);
 
         // Connected households (literal prefix)
         group.MapGet("/connections", GetConnections);

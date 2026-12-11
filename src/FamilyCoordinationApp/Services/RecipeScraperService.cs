@@ -2,13 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AngleSharp.Html.Parser;
 using FamilyCoordinationApp.Models.SchemaOrg;
+using FamilyCoordinationApp.Services.AgentAccess;
 
 namespace FamilyCoordinationApp.Services;
 
 public interface IRecipeScraperService
 {
     /// <summary>
-    /// Fetches HTML content from URL with resilient HTTP client.
+    /// Fetches HTML content from URL through the SSRF-hardened <see cref="SafeRecipeFetcher"/>.
     /// </summary>
     Task<string> FetchHtmlAsync(string url, CancellationToken cancellationToken = default);
 
@@ -31,7 +32,7 @@ public interface IRecipeScraperService
 public sealed record ScrapedRecipe(RecipeSchema? Schema, Uri PageUrl);
 
 public class RecipeScraperService(
-    IHttpClientFactory httpClientFactory,
+    SafeRecipeFetcher safeRecipeFetcher,
     ILogger<RecipeScraperService> logger) : IRecipeScraperService
 {
     private readonly HtmlParser _htmlParser = new();
@@ -44,38 +45,16 @@ public class RecipeScraperService(
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip
     };
 
-    // Realistic User-Agent strings (rotate to avoid fingerprinting)
-    private static readonly string[] UserAgents =
-    [
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0",
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15",
-    ];
-
     public async Task<string> FetchHtmlAsync(string url, CancellationToken cancellationToken = default) =>
         (await FetchPageAsync(url, cancellationToken)).Html;
 
-    /// <summary>The page's HTML and the address it was finally served from (the client follows redirects).</summary>
+    /// <summary>The page's HTML and the address it was finally served from, fetched through <see cref="SafeRecipeFetcher"/>.</summary>
     private async Task<(string Html, Uri PageUrl)> FetchPageAsync(string url, CancellationToken cancellationToken)
     {
-        var client = httpClientFactory.CreateClient("RecipeScraper");
-
-        // Set realistic User-Agent (critical for anti-bot)
-        var userAgent = UserAgents[Random.Shared.Next(UserAgents.Length)];
-        client.DefaultRequestHeaders.Clear();
-        client.DefaultRequestHeaders.Add("User-Agent", userAgent);
-        client.DefaultRequestHeaders.Add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
-        client.DefaultRequestHeaders.Add("Accept-Language", "en-US,en;q=0.9");
-
         logger.LogInformation("Fetching recipe from {Url}", url);
 
-        var response = await client.GetAsync(url, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        // After a followed redirect the response's request is the last hop, not the URL asked for.
-        var pageUrl = response.RequestMessage?.RequestUri is { IsAbsoluteUri: true } served ? served : new Uri(url);
-        return (await response.Content.ReadAsStringAsync(cancellationToken), pageUrl);
+        var page = await safeRecipeFetcher.FetchPageAsync(url, cancellationToken);
+        return (page.Html, page.FinalUrl);
     }
 
     public async Task<RecipeSchema?> ExtractJsonLdAsync(string html, CancellationToken cancellationToken = default)
