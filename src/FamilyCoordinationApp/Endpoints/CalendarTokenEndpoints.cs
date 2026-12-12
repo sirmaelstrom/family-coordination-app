@@ -1,3 +1,4 @@
+using FamilyCoordinationApp.Authorization;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
 using FamilyCoordinationApp.Services.Calendar;
@@ -27,7 +28,9 @@ public static class CalendarTokenEndpoints
         management.MapDelete("", Revoke);
         management.MapDelete("/shared", RevokeShared);
         management.MapGet("", GetStatus);
-        app.MapGet("/api/calendar/meal-plan.ics", GetFeed).AllowAnonymous();
+        app.MapGet("/api/calendar/meal-plan.ics", GetFeed)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.CalendarFeed);
 
         // The member's chores feed (quest 3bdbcab7): the same per-member capability, Feed = Chores. No shared link.
         var chores = app.MapGroup("/api/chores/calendar-token")
@@ -36,7 +39,9 @@ public static class CalendarTokenEndpoints
         chores.MapPost("", CreateOrRotateChores);
         chores.MapDelete("", RevokeChores);
         chores.MapGet("", GetChoresStatus);
-        app.MapGet(ChoresFeedPath, GetChoresFeed).AllowAnonymous();
+        app.MapGet(ChoresFeedPath, GetChoresFeed)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.CalendarFeed);
         return app;
     }
 

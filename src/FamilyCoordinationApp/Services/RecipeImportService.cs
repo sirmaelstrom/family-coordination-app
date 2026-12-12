@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Models.SchemaOrg;
+using FamilyCoordinationApp.Services.AgentAccess;
 using FamilyCoordinationApp.Services.Interfaces;
 
 namespace FamilyCoordinationApp.Services;
@@ -91,11 +92,11 @@ public class RecipeImportService(
         {
             scraped = await scraperService.ScrapeRecipeAsync(url, cancellationToken);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is RecipeFetchException or HttpRequestException)
         {
             logger.LogWarning(ex, "Failed to fetch recipe from {Url}", url);
             return RecipeImportResult.Failed(
-                $"Could not fetch the recipe page. The site may be unavailable or blocking requests. Error: {ex.Message}",
+                "Could not fetch the recipe page. The site may be unavailable or blocking requests.",
                 RecipeImportErrorType.FetchFailed);
         }
 

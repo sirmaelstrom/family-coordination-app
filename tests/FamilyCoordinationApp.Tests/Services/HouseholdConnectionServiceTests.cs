@@ -203,7 +203,7 @@ public class HouseholdConnectionServiceTests : IDisposable
 
         // Assert
         isValid.Should().BeFalse();
-        error.Should().Be("This invite code has expired.");
+        error.Should().Be(HouseholdConnectionService.InvalidInviteError);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class HouseholdConnectionServiceTests : IDisposable
 
         // Assert
         isValid.Should().BeFalse();
-        error.Should().Be("This invite code has already been used.");
+        error.Should().Be(HouseholdConnectionService.InvalidInviteError);
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public class HouseholdConnectionServiceTests : IDisposable
 
         // Assert
         isValid.Should().BeFalse();
-        error.Should().Be("Invalid invite code.");
+        error.Should().Be(HouseholdConnectionService.InvalidInviteError);
     }
 
     // --- AcceptInvite Tests ---
@@ -304,7 +304,7 @@ public class HouseholdConnectionServiceTests : IDisposable
         var (success, _, error) = await _tenant.As(2, () => service.AcceptInviteAsync(invite.InviteCode, 2, 2));
 
         success.Should().BeFalse();
-        error.Should().Be("This invite code has already been used.");
+        error.Should().Be(HouseholdConnectionService.InvalidInviteError);
         logger.Verify(l => l.Log(LogLevel.Error, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception?>(),
             It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Never, "an expected conflict is not a server fault");
     }

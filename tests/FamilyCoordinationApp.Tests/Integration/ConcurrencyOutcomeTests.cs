@@ -36,6 +36,7 @@ public sealed class ConcurrencyOutcomeTests(PostgresContainerFixture postgres) :
 
     public async Task InitializeAsync()
     {
+        HouseholdConnectionService.ClearRateLimitState();
         _connectionString = await postgres.CreateDatabaseConnectionStringAsync();
         _plain = new PostgresDbContextFactory(_connectionString);
         await using var ctx = _plain.CreateDbContext();
@@ -55,7 +56,11 @@ public sealed class ConcurrencyOutcomeTests(PostgresContainerFixture postgres) :
         await ctx.SaveChangesAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public Task DisposeAsync()
+    {
+        HouseholdConnectionService.ClearRateLimitState();
+        return Task.CompletedTask;
+    }
 
     private HouseholdConnectionService Connections(Microsoft.EntityFrameworkCore.IDbContextFactory<ApplicationDbContext> factory) =>
         new(factory, NullLogger<HouseholdConnectionService>.Instance, Services.TestClocks.System);
@@ -76,7 +81,7 @@ public sealed class ConcurrencyOutcomeTests(PostgresContainerFixture postgres) :
         var result = await Connections(interleaved).AcceptInviteAsync(Code, Accepting, 2);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Be("This invite code has already been used.");
+        result.Error.Should().Be(HouseholdConnectionService.InvalidInviteError);
         await using var check = _plain.CreateDbContext();
         (await check.HouseholdConnections.CountAsync()).Should().Be(1, "only the winner connected");
     }
@@ -95,7 +100,7 @@ public sealed class ConcurrencyOutcomeTests(PostgresContainerFixture postgres) :
         var result = await Connections(interleaved).AcceptInviteAsync(Code, Accepting, 2);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().BeOneOf("This invite code has already been used.", "Your households are already connected.");
+        result.Error.Should().BeOneOf(HouseholdConnectionService.InvalidInviteError, "Your households are already connected.");
         await using var check = _plain.CreateDbContext();
         (await check.HouseholdConnections.CountAsync()).Should().Be(1);
     }

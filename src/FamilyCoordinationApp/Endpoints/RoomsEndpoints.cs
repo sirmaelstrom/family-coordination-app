@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using FamilyCoordinationApp.Authorization;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
@@ -29,7 +30,7 @@ public static class RoomsEndpoints
         group.MapPut("/{roomId:int}", UpdateRoom);
         group.MapDelete("/{roomId:int}", DeleteRoom);
         group.MapPost("/reorder", ReorderRooms);
-        group.MapPost("/{roomId:int}/photo", UploadRoomPhoto);
+        group.MapPost("/{roomId:int}/photo", UploadRoomPhoto).RequireRateLimiting(RateLimitPolicies.Upload);
 
         return app;
     }
