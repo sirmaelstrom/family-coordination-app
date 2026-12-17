@@ -36,11 +36,17 @@ RUN echo "=== Checking publish output ===" && \
 # yt-dlp download stage. Uses alpine so we avoid the Debian base image's
 # apt sources, which have been flaky on the trixie transition (libcurl4t64
 # unmet deps). Alpine's apk is reliable and we just need the binary.
+# Pinned by version and SHA-256 (the release's SHA2-256SUMS entry for yt-dlp_linux), so a build
+# never runs an unreviewed binary. .github/workflows/ytdlp-pin.yml checks weekly that the pin still
+# matches upstream and is not stale; bump both lines together.
 FROM alpine:3.20 AS ytdlp-downloader
+ARG YTDLP_VERSION=2026.12.12
+ARG YTDLP_SHA256=57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a
 RUN apk add --no-cache curl ca-certificates \
     && curl -fsSL -o /yt-dlp \
-       "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux" \
-    && chmod +x /yt-dlp
+       "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/yt-dlp_linux" \
+    && echo "${YTDLP_SHA256}  /yt-dlp" | sha256sum -c - \
+    && chmod 0755 /yt-dlp
 
 # Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
@@ -49,9 +55,7 @@ WORKDIR /app
 # Create directories for logs, uploads, and data protection keys
 RUN mkdir -p /app/logs /app/wwwroot/uploads /root/.aspnet/DataProtection-Keys
 
-# Pull in yt-dlp from the alpine downloader. Tracks latest release —
-# YouTube backend changes frequently break older versions, so pinning
-# creates silent decay. Rebuild the image to pick up fixes.
+# Pull in the pinned yt-dlp from the alpine downloader.
 COPY --from=ytdlp-downloader /yt-dlp /usr/local/bin/yt-dlp
 
 # Copy published app
