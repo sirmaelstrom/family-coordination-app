@@ -1,0 +1,244 @@
+#!/bin/bash
+# fca-apply — deploy one signed Family Coordination App image on the production host.
+#
+# Installed root-owned at /usr/local/lib/fca-deploy/fca-apply. fca-poll, running as the unprivileged fca-deploy
+# user, calls it through one sudoers line with the digest it found. Every path verifies the signature itself, so
+# the caller is never trusted for more than the digest it names.
+#
+# Usage:
+#   fca-apply sha256:<64 hex>          verify, then deploy that image digest
+#   fca-apply --force sha256:<64 hex>  the same, even when the digest is on the failed list
+#   fca-apply --verify sha256:<64 hex> verify only; print the commit it was built from (publish.yml runs this)
+#   fca-apply --check                  check configuration, files and tools; changes nothing
+#   fca-apply --status                 print the deployed and previous images and the failed list
+#
+# Exit: 0 deployed or already current; 2 usage or configuration; 3 refused (not signed by publish.yml on master,
+# commit not on master, known-failed); 4 new build failed its readback and the previous one is back; 5 failed and
+# could not roll back; 6 a pre-deploy guard (backup, data path) stopped it before any container changed;
+# 7 pull failed (transient; nothing changed).
+
+set -euo pipefail
+
+CONF="${FCA_DEPLOY_CONF:-/etc/fca-deploy/deploy.conf}"
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# shellcheck source=deploy.conf
+source "$CONF"
+
+log() { printf '[%s] fca-apply: %s\n' "$(date -Iseconds)" "$*" >&2; }
+die() { local code=$1; shift; log "ERROR: $*"; exit "$code"; }
+
+valid_digest() { [[ "$1" =~ ^sha256:[0-9a-f]{64}$ ]]; }
+
+signer_ref() { echo "${FCA_SIGNER_REF:-refs/heads/$FCA_BRANCH}"; }
+signer_identity() { echo "https://github.com/$FCA_REPO/$FCA_SIGNER_WORKFLOW@$(signer_ref)"; }
+
+# Pulls the image at digest $1 (nothing runs it) and prints the commit it was built from, after cosign has checked
+# that a signature on that digest has a certificate naming publish.yml on FCA_BRANCH in FCA_REPO, run by a push,
+# for that same commit. Returns 1 when refused, 7 when the pull failed.
+verify_image() {
+  local digest=$1 work sha rc=0
+  work=$(mktemp -d)
+  # Anonymous registry access unless told otherwise: the host must not depend on root's registry logins.
+  local docker_config="$work"
+  [[ "${FCA_REGISTRY_AUTH:-anonymous}" == keep ]] && docker_config="${DOCKER_CONFIG:-$HOME/.docker}"
+  DOCKER_CONFIG="$docker_config" docker pull --quiet "$FCA_IMAGE_REPO@$digest" >/dev/null 2>"$work/err" || rc=7
+  if ((rc == 0)); then
+    sha=$(docker image inspect "$FCA_IMAGE_REPO@$digest" --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^FCA_BUILD_SHA=//p')
+    if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+      log "$digest carries no FCA_BUILD_SHA commit"
+      rc=1
+    elif ! DOCKER_CONFIG="$docker_config" cosign verify "$FCA_IMAGE_REPO@$digest" \
+        --certificate-identity "$(signer_identity)" \
+        --certificate-oidc-issuer "$FCA_OIDC_ISSUER" \
+        --certificate-github-workflow-repository "$FCA_REPO" \
+        --certificate-github-workflow-ref "$(signer_ref)" \
+        --certificate-github-workflow-trigger push \
+        --certificate-github-workflow-sha "$sha" >/dev/null 2>"$work/err"; then
+      rc=1
+    fi
+  fi
+  ((rc == 0)) || log "$( ((rc == 7)) && echo "pull" || echo "verify") of $digest failed: $(tail -n 2 "$work/err" 2>/dev/null | tr '\n' ' ')"
+  rm -rf "$work"
+  ((rc == 0)) || return "$rc"
+  echo "$sha"
+}
+
+# Checks out commit $1 in FCA_SRC. Returns 1 when the commit is not on FCA_BRANCH, 2 when git failed.
+checkout_source() {
+  local sha=$1
+  git -C "$FCA_SRC" fetch --quiet origin "+refs/heads/$FCA_BRANCH:refs/remotes/origin/$FCA_BRANCH" || return 2
+  git -C "$FCA_SRC" merge-base --is-ancestor "$sha" "origin/$FCA_BRANCH" || return 1
+  git -C "$FCA_SRC" checkout --quiet --force --detach "$sha" || return 2
+  git -C "$FCA_SRC" clean -ffdq || return 2
+}
+
+compose() { # image ref, compose args...
+  local image=$1; shift
+  FCA_IMAGE="$image" POSTGRES_SECRET_FILE="$FCA_PG_SECRET_FILE" docker compose \
+    -p "$FCA_COMPOSE_PROJECT" --project-directory "$FCA_SRC" \
+    -f "$FCA_SRC/docker-compose.yml" -f "$FCA_SRC/docker-compose.prod.yml" \
+    --env-file "$FCA_ENV_FILE" "$@"
+}
+
+postgres_running() { grep -qx familyapp-postgres <<<"$(docker ps --format '{{.Names}}')"; }
+
+env_value() { grep -E "^[[:space:]]*$1=" "$FCA_ENV_FILE" | tail -n1 | cut -d= -f2- | tr -d '"' | xargs || true; }
+
+# The deploy recreates the app and may recreate postgres. If POSTGRES_DATA_PATH is unset or not an initialised
+# cluster, postgres would initdb a fresh empty database (DEPLOY-SAFETY.md).
+guard_database() {
+  [[ -n "$(env_value POSTGRES_DATA_PATH)" ]] || die 6 "POSTGRES_DATA_PATH is unset in $FCA_ENV_FILE; refusing (postgres would start a fresh empty database)"
+  if postgres_running; then
+    docker exec familyapp-postgres sh -c 'test -f "$PGDATA/PG_VERSION"' \
+      || [[ "${ALLOW_FRESH_DB:-0}" == 1 ]] \
+      || die 6 "the running postgres has no PG_VERSION in its data dir; refusing (ALLOW_FRESH_DB=1 overrides)"
+  fi
+}
+
+backup_database() {
+  postgres_running || { log "no running familyapp-postgres; skipping the pre-deploy dump"; return 0; }
+  install -d -m 0700 "$FCA_BACKUP_DIR"
+  local file
+  file="$FCA_BACKUP_DIR/familyapp-$(date +%Y%m%d-%H%M%S).sql.gz"
+  if docker exec familyapp-postgres sh -c 'PGPASSWORD=$(cat /run/secrets/postgres_password) pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' | gzip > "$file" \
+      && [[ -s "$file" ]] && gzip -t "$file"; then
+    chmod 0600 "$file"
+    log "pre-deploy dump $file ($(du -h "$file" | cut -f1))"
+    find "$FCA_BACKUP_DIR" -name 'familyapp-*.sql.gz' -mtime +"$FCA_BACKUP_KEEP_DAYS" -delete 2>/dev/null || true
+  else
+    rm -f "$file"
+    [[ "${ALLOW_NO_BACKUP:-0}" == 1 ]] || die 6 "pre-deploy dump failed; refusing (ALLOW_NO_BACKUP=1 overrides)"
+    log "WARNING: pre-deploy dump failed; continuing because ALLOW_NO_BACKUP=1"
+  fi
+}
+
+# Waits until FCA_VERSION_URL reports commit $1.
+wait_for_version() {
+  local want=$1 deadline=$((SECONDS + FCA_HEALTH_TIMEOUT)) got=""
+  while ((SECONDS < deadline)); do
+    got=$(curl -fsS --max-time 5 "$FCA_VERSION_URL" 2>/dev/null | jq -r '.sha // empty' 2>/dev/null || true)
+    [[ "$got" == "$want" ]] && return 0
+    sleep 3
+  done
+  log "readback: $FCA_VERSION_URL said '${got:-nothing}', wanted $want, after ${FCA_HEALTH_TIMEOUT}s"
+  return 1
+}
+
+# Waits until FCA_HEALTH_URL answers 200 (a rollback target may predate /health/version).
+wait_for_health() {
+  local deadline=$((SECONDS + FCA_HEALTH_TIMEOUT))
+  while ((SECONDS < deadline)); do
+    curl -fsS --max-time 5 -o /dev/null "$FCA_HEALTH_URL" 2>/dev/null && return 0
+    sleep 3
+  done
+  return 1
+}
+
+state() { cat "$FCA_STATE_DIR/$1" 2>/dev/null || true; }
+set_state() { printf '%s\n' "$2" > "$FCA_STATE_DIR/$1.tmp" && mv -f "$FCA_STATE_DIR/$1.tmp" "$FCA_STATE_DIR/$1"; }
+
+prune_images() { # keep the refs given
+  local ref keep
+  docker images --digests --format '{{.Repository}}@{{.Digest}}' "$FCA_IMAGE_REPO" | while read -r ref; do
+    for keep in "$@"; do [[ "$ref" == "$keep" ]] && continue 2; done
+    docker rmi "$ref" >/dev/null 2>&1 && log "pruned $ref" || true
+  done
+}
+
+deploy() {
+  local digest=$1 force=$2 sha ref prev_ref prev_sha rc
+  ref="$FCA_IMAGE_REPO@$digest"
+  install -d -m 0755 "$FCA_STATE_DIR"
+  # cosign's TUF cache, kept with the state rather than in whatever HOME sudo hands over.
+  export TUF_ROOT="$FCA_STATE_DIR/sigstore"
+  exec 9>"$FCA_LOCK"
+  flock -w 600 9 || die 2 "another fca-apply holds $FCA_LOCK"
+
+  if [[ "$(state current)" == "$digest" && "$force" != 1 ]]; then
+    log "$digest is already deployed"
+    return 0
+  fi
+  if grep -qxF "$digest" "$FCA_STATE_DIR/failed" 2>/dev/null && [[ "$force" != 1 ]]; then
+    die 3 "$digest failed before; refusing it (fca-apply --force overrides)"
+  fi
+
+  rc=0; sha=$(verify_image "$digest") || rc=$?
+  ((rc == 0)) || { ((rc == 7)) && die 7 "could not pull $ref"; die 3 "$digest is not signed by $(signer_identity); refusing"; }
+  rc=0; checkout_source "$sha" || rc=$?
+  ((rc == 0)) || { ((rc == 1)) && die 3 "commit $sha is not on $FCA_BRANCH; refusing"; die 7 "git could not fetch or check out $sha"; }
+  log "verified $digest: built by publish.yml from $FCA_BRANCH@$sha"
+
+  guard_database
+  prev_ref=$(docker inspect familyapp-app --format '{{.Config.Image}}' 2>/dev/null || true)
+  prev_sha=$(state current_sha)
+  backup_database
+
+  log "deploying $ref (previous: ${prev_ref:-none})"
+  if compose "$ref" up -d --remove-orphans && wait_for_version "$sha"; then
+    set_state previous_ref "$prev_ref"
+    set_state previous_sha "$prev_sha"
+    set_state current "$digest"
+    set_state current_sha "$sha"
+    prune_images "$ref" "$prev_ref"
+    log "deployed $FCA_BRANCH@$sha ($digest)"
+    return 0
+  fi
+
+  echo "$digest" >> "$FCA_STATE_DIR/failed"
+  docker logs --tail 40 familyapp-app >&2 2>&1 || true
+  [[ -n "$prev_ref" ]] || die 5 "the new build failed its readback and there is no previous image to return to"
+  log "rolling back to $prev_ref"
+  if [[ -n "$prev_sha" ]]; then checkout_source "$prev_sha" || log "WARNING: could not check out $prev_sha; rolling back with $sha's compose files"; fi
+  if compose "$prev_ref" up -d --remove-orphans && wait_for_health; then
+    die 4 "the new build failed its readback; $prev_ref is serving again and $digest is on the failed list"
+  fi
+  die 5 "the new build failed its readback and the rollback to $prev_ref did not come up"
+}
+
+check() {
+  local bad=0 v
+  ok() { echo "ok   $*"; }
+  no() { echo "FAIL $*"; bad=1; }
+  for v in FCA_REPO FCA_BRANCH FCA_SIGNER_WORKFLOW FCA_OIDC_ISSUER FCA_IMAGE_REPO FCA_TAG FCA_SRC FCA_COMPOSE_PROJECT \
+           FCA_ENV_FILE FCA_PG_SECRET_FILE FCA_STATE_DIR FCA_BACKUP_DIR FCA_LOCK FCA_VERSION_URL FCA_HEALTH_URL FCA_HEALTH_TIMEOUT; do
+    [[ -n "${!v:-}" ]] && ok "$v set" || no "$v is empty in $CONF"
+  done
+  for v in cosign docker git jq curl flock gzip; do
+    command -v "$v" >/dev/null && ok "$v found" || no "$v not on PATH"
+  done
+  [[ -f "$FCA_ENV_FILE" && "$(stat -c '%U %a' "$FCA_ENV_FILE")" == "root 600" ]] && ok "$FCA_ENV_FILE root 600" || no "$FCA_ENV_FILE missing or not root 600"
+  [[ -f "$FCA_PG_SECRET_FILE" && "$(stat -c '%U %a' "$FCA_PG_SECRET_FILE")" == "root 600" ]] && ok "$FCA_PG_SECRET_FILE root 600" || no "$FCA_PG_SECRET_FILE missing or not root 600"
+  [[ -f "$FCA_ENV_FILE" && -n "$(env_value POSTGRES_DATA_PATH)" ]] && ok "POSTGRES_DATA_PATH set" || no "POSTGRES_DATA_PATH unset in $FCA_ENV_FILE"
+  [[ "$(git -C "$FCA_SRC" remote get-url origin 2>/dev/null)" =~ ^https://github\.com/$FCA_REPO(\.git)?$ ]] && ok "$FCA_SRC tracks $FCA_REPO" || no "$FCA_SRC is not a clone of https://github.com/$FCA_REPO"
+  docker info >/dev/null 2>&1 && ok "docker daemon reachable" || no "docker daemon not reachable"
+  return "$bad"
+}
+
+status() {
+  echo "current      $(state current)"
+  echo "current_sha  $(state current_sha)"
+  echo "previous     $(state previous_ref)"
+  echo "previous_sha $(state previous_sha)"
+  echo "failed:"
+  sed 's/^/  /' "$FCA_STATE_DIR/failed" 2>/dev/null || true
+}
+
+main() {
+  local force=0
+  case "${1:-}" in
+    --check) check; return ;;
+    --status) status; return ;;
+    --verify)
+      valid_digest "${2:-}" && [[ $# == 2 ]] || die 2 "usage: fca-apply --verify sha256:<64 hex>"
+      local rc=0
+      verify_image "$2" || rc=$?
+      ((rc == 0)) || { ((rc == 7)) && die 7 "could not pull $FCA_IMAGE_REPO@$2"; die 3 "$2 is not signed by $(signer_identity)"; }
+      return ;;
+    --force) force=1; shift ;;
+  esac
+  [[ $# == 1 ]] && valid_digest "$1" || die 2 "usage: fca-apply [--force] sha256:<64 hex> | --verify <digest> | --check | --status"
+  [[ "$(id -u)" == 0 || -n "${FCA_TEST_NONROOT:-}" ]] || die 2 "run as root (sudo)"
+  deploy "$1" "$force"
+}
+
+main "$@"

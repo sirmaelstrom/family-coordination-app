@@ -3,6 +3,12 @@
 This documents how a production deploy can **silently destroy the database**, the
 guardrails now in `deploy.sh` that prevent it, and how to recover if it ever happens.
 
+Production now deploys through the pull deploy (`docs/deploy.md`). Its `deploy/host/fca-apply`
+carries the same three guardrails (required `POSTGRES_DATA_PATH`, a pre-deploy dump that must
+succeed, and the `PG_VERSION` probe), writes its dumps to `/var/backups/fca/`, and runs
+`docker compose up -d` without `--force-recreate`, so postgres is recreated only when its own
+configuration changes. `deploy.sh` below is the break-glass path.
+
 ## The failure mode
 
 A deploy tears down and **force-recreates** every container, including postgres:

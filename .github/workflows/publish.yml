@@ -1,0 +1,210 @@
+name: Publish and Deploy
+
+# Production deploy, pull model (docs/deploy.md). Nothing here runs on the production host and nothing reaches into it.
+# - build:   GitHub-hosted. Builds the image from master, pushes it to GHCR by digest, signs that digest with
+#            cosign keyless (this workflow's GitHub OIDC identity, logged in Rekor).
+# - promote: behind the `production` environment. Verifies the signature exactly as the host will, then moves
+#            the `prod` tag to the digest. workflow_dispatch with a digest re-points `prod` at an earlier build.
+# - confirm: waits until the public site answers with the new commit.
+# The host (deploy/host/) polls `prod` as an unprivileged user and deploys a digest only after its own cosign
+# check names .github/workflows/publish.yml on refs/heads/master. A pull_request run can neither push packages
+# nor obtain this identity, so no PR code reaches production.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      rollback_digest:
+        description: "Re-point prod at this earlier signed digest (sha256:...). No build."
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/sirmaelstrom/family-coordination-app
+  COSIGN_RELEASE: v3.1.6
+
+jobs:
+  build:
+    name: Build, push and sign
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # No build cache: the image that gets signed is built from the checkout alone.
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
+          build-args: FCA_BUILD_SHA=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ env.COSIGN_RELEASE }}
+
+      - name: Sign the digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign sign --yes "$IMAGE@$DIGEST"
+          echo "Built and signed \`$IMAGE@$DIGEST\` from \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    name: Promote to prod
+    needs: build
+    if: >-
+      always() && github.ref == 'refs/heads/master' &&
+      (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ env.COSIGN_RELEASE }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pick the digest
+        id: pick
+        env:
+          BUILT: ${{ needs.build.outputs.digest }}
+          ROLLBACK: ${{ inputs.rollback_digest }}
+        run: |
+          digest="${BUILT:-$ROLLBACK}"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::No sha256 digest to promote (got '$digest')"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          { cat deploy/host/deploy.conf; printf 'PATH=%q\n' "$PATH"; } > "$RUNNER_TEMP/deploy.conf"
+
+      - name: Verify the signature exactly as the host will
+        id: verify
+        env:
+          DIGEST: ${{ steps.pick.outputs.digest }}
+          FCA_DEPLOY_CONF: ${{ runner.temp }}/deploy.conf
+          FCA_REGISTRY_AUTH: keep
+        run: |
+          sha=$(bash deploy/host/fca-apply --verify "$DIGEST")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Verified \`$DIGEST\`: signed by publish.yml on master for \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Point prod at the digest
+        env:
+          DIGEST: ${{ steps.pick.outputs.digest }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash deploy/retag.sh "$IMAGE" "$DIGEST" prod
+
+      - name: Read prod back the way the host does
+        env:
+          DIGEST: ${{ steps.pick.outputs.digest }}
+          FCA_DEPLOY_CONF: ${{ runner.temp }}/deploy.conf
+        run: |
+          if ! got=$(bash deploy/host/fca-poll --resolve); then
+            echo "::error::The host cannot read $IMAGE:prod anonymously. Make the GHCR package public (docs/deploy.md)."
+            exit 1
+          fi
+          if [[ "$got" != "$DIGEST" ]]; then
+            echo "::error::$IMAGE:prod names $got, not $DIGEST"
+            exit 1
+          fi
+
+  confirm:
+    name: Confirm the host deployed it
+    needs: promote
+    if: needs.promote.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wait for the site to serve the commit
+        env:
+          SHA: ${{ needs.promote.outputs.sha }}
+          URL: ${{ vars.FCA_PUBLIC_URL || 'https://family.heathdev.me' }}
+        run: |
+          deadline=$((SECONDS + 900))
+          got=""
+          while (( SECONDS < deadline )); do
+            got=$(curl -fsS --max-time 10 "$URL/health/version" | jq -r '.sha // empty' || true)
+            if [[ "$got" == "$SHA" ]]; then
+              echo "Live: $URL serves \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::$URL/health/version says '${got:-nothing}' after 15 minutes, not $SHA. On the host: journalctl -u fca-deploy.service; sudo /usr/local/lib/fca-deploy/fca-apply --status"
+          exit 1
+
+  notify:
+    name: Notify Discord
+    needs: [build, promote, confirm]
+    if: always() && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post the result
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RESULT: ${{ needs.confirm.result }}
+          SHA: ${{ needs.promote.outputs.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ -n "$DISCORD_WEBHOOK_URL" ]] || exit 0
+          if [[ "$RESULT" == success ]]; then
+            title="✅ Deploy Successful"; color=5025616; desc="**family-coordination-app** is serving the new build"
+          else
+            title="❌ Deploy Not Completed"; color=15158332; desc="**family-coordination-app** did not reach production (confirm: ${RESULT:-not run})"
+          fi
+          jq -n --arg t "$title" --arg d "$desc" --argjson c "$color" --arg sha "${SHA:0:7}" --arg run "$RUN_URL" \
+            '{embeds: [{title: $t, description: $d, color: $c,
+              fields: [{name: "Commit", value: ("`" + $sha + "`"), inline: true}, {name: "Run", value: ("[View](" + $run + ")"), inline: true}],
+              footer: {text: "GitHub Actions"}}]}' \
+            | curl -fsS -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK_URL" -o /dev/null

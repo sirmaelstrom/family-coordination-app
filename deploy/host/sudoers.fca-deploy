@@ -1,0 +1,3 @@
+# /etc/sudoers.d/fca-deploy (root 0440). The pull deploy's only privilege: fca-poll, running as fca-deploy, may
+# run the root-owned fca-apply. fca-apply verifies every digest's signature itself, whatever its caller.
+fca-deploy ALL=(root) NOPASSWD: /usr/local/lib/fca-deploy/fca-apply

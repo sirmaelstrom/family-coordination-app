@@ -23,7 +23,8 @@ services:
       - familyapp-network
 
   app:
-    image: familyapp:latest
+    # Production sets FCA_IMAGE to the signed GHCR digest it deploys (deploy/host/fca-apply).
+    image: ${FCA_IMAGE:-familyapp:latest}
     container_name: familyapp-app
     depends_on:
       postgres:

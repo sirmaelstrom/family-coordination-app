@@ -61,6 +61,10 @@ COPY --from=build /app/publish .
 ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_ENVIRONMENT=Production
 
+# The commit this image is built from, served at /health/version (publish.yml passes it).
+ARG FCA_BUILD_SHA=unknown
+ENV FCA_BUILD_SHA=$FCA_BUILD_SHA
+
 # Expose port
 EXPOSE 8080
 

@@ -8,6 +8,10 @@
 #   ./deploy.sh --no-pull    — Skip git pull (for CI which already pulled)
 #   ./deploy.sh --restart    — Restart containers only (no secret regen)
 #   ./deploy.sh down         — Stop all containers
+#   ./deploy.sh --secrets-only — Render .env + secrets/postgres_password from BWS and stop (no pull, no deploy)
+#
+# Once the pull deploy is installed (docs/deploy.md) it owns production and this script refuses to deploy;
+# --secrets-only, --restart and down still run, and FCA_LEGACY_DEPLOY=1 is the break-glass.
 #
 # Flags can be combined: ./deploy.sh --build --no-pull
 
@@ -42,6 +46,7 @@ DO_BUILD=false
 DO_PULL=true
 DO_RESTART_ONLY=false
 DO_DOWN=false
+DO_SECRETS_ONLY=false
 
 for arg in "$@"; do
   case "$arg" in
@@ -49,6 +54,7 @@ for arg in "$@"; do
     --no-pull)  DO_PULL=false ;;
     --restart)  DO_RESTART_ONLY=true ;;
     down)       DO_DOWN=true ;;
+    --secrets-only) DO_SECRETS_ONLY=true; DO_PULL=false ;;
     *)          die "Unknown argument: $arg" ;;
   esac
 done
@@ -69,6 +75,14 @@ if $DO_RESTART_ONLY; then
   $COMPOSE restart
   log "Containers restarted."
   exit 0
+fi
+
+# ── Pull deploy guard ───────────────────────────────────────────────
+# The pull deploy recreates the containers from a signed GHCR image; a deploy from here would put a stale local
+# familyapp:latest back in its place.
+PULL_DEPLOY_CONF="${FCA_PULL_DEPLOY_CONF:-/etc/fca-deploy/deploy.conf}"
+if [[ -e "$PULL_DEPLOY_CONF" ]] && ! $DO_SECRETS_ONLY && [[ "${FCA_LEGACY_DEPLOY:-0}" != 1 ]]; then
+  die "The pull deploy is installed ($PULL_DEPLOY_CONF) and owns production. Use --secrets-only to render .env, or FCA_LEGACY_DEPLOY=1 for a break-glass deploy from this checkout (docs/deploy.md)."
 fi
 
 # ── Prerequisites ───────────────────────────────────────────────────
@@ -147,6 +161,11 @@ echo "$POSTGRES_PASSWORD_PROD" > secrets/postgres_password
 chmod 600 secrets/postgres_password
 
 log "Secrets generated (.env + secrets/postgres_password)"
+
+if $DO_SECRETS_ONLY; then
+  log "Secrets only: install .env and secrets/postgres_password as /etc/fca/app.env and /etc/fca/postgres_password (docs/deploy.md)."
+  exit 0
+fi
 
 # ── Build ───────────────────────────────────────────────────────────
 if $DO_BUILD; then
