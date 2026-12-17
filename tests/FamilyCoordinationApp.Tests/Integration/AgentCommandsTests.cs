@@ -483,7 +483,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
     [Theory]
     [InlineData("http://127.0.0.1/pie.png")]
     [InlineData("http://169.254.169.254/latest/meta-data")]
-    [InlineData("http://192.168.50.65/pie.png")]
+    [InlineData("http://192.168.0.1/pie.png")]
     [InlineData("http://localhost/pie.png")]
     [InlineData("https://images.test:8443/pie.png")]
     public async Task An_image_url_on_a_private_address_is_refused_before_any_connection(string url)
