@@ -56,7 +56,7 @@ services:
       Mcp__Enabled: ${MCP_ENABLED:-false}
     volumes:
       # Direct bind mounts - avoids Docker Desktop WSL2 mount path issues
-      - ${APP_DATAPROTECTION_PATH:-./data/dataprotection}:/root/.aspnet/DataProtection-Keys
+      - ${APP_DATAPROTECTION_PATH:-./data/dataprotection}:/home/app/.aspnet/DataProtection-Keys
       - ${APP_UPLOADS_PATH:-./data/uploads}:/app/wwwroot/uploads
       - ${APP_LOGS_PATH:-./data/logs}:/app/logs
     restart: unless-stopped

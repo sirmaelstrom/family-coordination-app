@@ -1,11 +1,13 @@
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 
-# Create directories for logs, uploads, and data protection keys
-RUN mkdir -p /app/logs /app/wwwroot/uploads /root/.aspnet/DataProtection-Keys
-
 # Copy published app (must be published locally first)
 COPY ./publish-output .
+
+# Non-root, as in Dockerfile: the app user owns only logs, uploads and the keyring.
+RUN mkdir -p /app/logs /app/wwwroot/uploads /home/app/.aspnet/DataProtection-Keys \
+    && chown app:app /app/logs /app/wwwroot/uploads /home/app/.aspnet /home/app/.aspnet/DataProtection-Keys
+USER app
 
 # Set environment variables
 ENV ASPNETCORE_URLS=http://+:8080
