@@ -43,15 +43,24 @@ jobs:
             exit 1
           fi
           echo "pin $version $sha matches upstream SHA2-256SUMS"
-          latest=$(gh api repos/yt-dlp/yt-dlp/releases/latest --jq '.tag_name + " " + .published_at')
-          read -r tag published <<<"$latest"
-          if [[ "$tag" != "$version" ]]; then
+          # Age is measured from the first release after the pin, not from the newest one: a project that
+          # releases more often than STALE_DAYS would otherwise keep resetting the clock.
+          releases=$(gh api "repos/yt-dlp/yt-dlp/releases?per_page=100" \
+            --jq "[.[] | select(.draft == false and .prerelease == false) | {tag: .tag_name, at: .published_at}]")
+          pinned_at=$(jq -r --arg v "$version" ".[] | select(.tag == \$v) | .at" <<<"$releases")
+          if [[ -z "$pinned_at" ]]; then
+            echo "::error::yt-dlp $version is not among the last 100 releases. Bump YTDLP_VERSION and YTDLP_SHA256."
+            exit 1
+          fi
+          next=$(jq -r --arg t "$pinned_at" "[.[] | select(.at > \$t)] | sort_by(.at) | first // empty | \"\\(.tag) \\(.at)\"" <<<"$releases")
+          if [[ -z "$next" ]]; then
+            echo "pin is the latest release"
+          else
+            read -r tag published <<<"$next"
             age=$(( ($(date +%s) - $(date -d "$published" +%s)) / 86400 ))
-            echo "yt-dlp $tag was released $age day(s) ago; the Dockerfile pins $version"
+            echo "yt-dlp $tag, the first release after the pinned $version, came out $age day(s) ago"
             if (( age > STALE_DAYS )); then
-              echo "::error::yt-dlp pin $version is stale: $tag has been out $age days. Bump YTDLP_VERSION and YTDLP_SHA256 from its SHA2-256SUMS."
+              echo "::error::yt-dlp pin $version is stale: newer releases since $tag ($age days). Bump YTDLP_VERSION and YTDLP_SHA256 from the new release's SHA2-256SUMS."
               exit 1
             fi
-          else
-            echo "pin is the latest release"
           fi
