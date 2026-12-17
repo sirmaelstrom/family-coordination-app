@@ -9,8 +9,15 @@ services:
       - ./docker/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
 
   app:
+    # Host nginx reaches the app over heathdev-edge-family; the loopback port is
+    # for on-host callers only (the digest cron, manual checks).
     ports:
-      - "8085:8080"
+      - "127.0.0.1:8085:8080"
+    networks:
+      familyapp-network:
+      heathdev-edge-family:
+        aliases:
+          - familyapp-app
     environment:
       SITE_ADMIN_EMAILS: "${SITE_ADMIN_EMAILS:-}"
 
@@ -18,3 +25,8 @@ services:
     # Disable the bundled nginx - host nginx handles SSL/proxy
     profiles:
       - disabled
+
+networks:
+  # Created once on the host and shared with the host nginx container only.
+  heathdev-edge-family:
+    external: true
