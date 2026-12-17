@@ -114,6 +114,17 @@ jobs:
       - name: Missing secret stops the deploy
         run: bash scripts/test-deploy-secrets.sh
 
+      - name: Pull deploy (fca-apply, fca-poll, deploy.sh guard)
+        run: bash scripts/test-pull-deploy.sh
+
+      # A public repository's workflows run fork-PR code; none may target a self-hosted runner.
+      - name: No self-hosted runners
+        run: |
+          if grep -rnE '^[[:space:]]*(runs-on:.*|-[[:space:]]*)self[-]hosted' .github/workflows; then
+            echo "::error::A workflow targets a self-hosted runner (docs/deploy.md)"
+            exit 1
+          fi
+
   secrets-scan:
     name: Secrets Scan
     runs-on: ubuntu-latest

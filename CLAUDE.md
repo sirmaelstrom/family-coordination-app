@@ -2,7 +2,7 @@
 
 Family Coordination App — ASP.NET Core (.NET 10) + PostgreSQL/EF Core backend (`/api` + static Razor Pages) and SvelteKit 3 / Svelte 5 SPA (`frontend/app/`, built to `wwwroot/`).
 
-**Every push or merge to `master` deploys to production** via `.github/workflows/deploy.yml`.
+**Every push or merge to `master` deploys to production**: `.github/workflows/publish.yml` builds, signs and promotes the image, and the production host pulls it (`docs/deploy.md`). No workflow may run on a self-hosted runner.
 
 ## Commands (no `.sln` — target `.csproj` directly)
 

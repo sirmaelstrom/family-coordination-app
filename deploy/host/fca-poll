@@ -1,0 +1,78 @@
+#!/bin/bash
+# fca-poll — the production host's side of the pull deploy. Runs every two minutes as the unprivileged fca-deploy
+# user (fca-deploy.timer). Reads which digest the registry's FCA_TAG names (or the root-owned pin file), and when
+# it differs from the deployed one hands that digest to fca-apply through its one sudoers line. It holds no
+# secret, no docker access and no inbound path; fca-apply verifies the signature before anything changes.
+#
+# Usage:
+#   fca-poll            one poll (what the timer runs)
+#   fca-poll --resolve  print the digest FCA_TAG names, anonymously, and exit (publish.yml's readback runs this)
+#
+# Exit: 0 nothing to do, or fca-apply's exit status when it ran; 1 the registry could not be read.
+
+set -euo pipefail
+
+CONF="${FCA_DEPLOY_CONF:-/etc/fca-deploy/deploy.conf}"
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# shellcheck source=deploy.conf
+source "$CONF"
+
+log() { printf '[%s] fca-poll: %s\n' "$(date -Iseconds)" "$*" >&2; }
+
+MANIFEST_TYPES='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
+
+# Prints the digest FCA_TAG names. Returns 3 when the tag does not exist yet, 1 on any other failure.
+resolve_tag() {
+  local registry=${FCA_IMAGE_REPO%%/*} path=${FCA_IMAGE_REPO#*/} token headers code digest
+  token=$(curl -fsS --max-time 20 "${FCA_REGISTRY_SCHEME:-https}://$registry/token?scope=repository:$path:pull&service=$registry" | jq -r '.token // empty') \
+    || { log "$registry gave no anonymous pull token for $path: is the package public?"; return 1; }
+  headers=$(mktemp)
+  code=$(curl -sS --max-time 20 -o /dev/null -D "$headers" -w '%{http_code}' -I \
+    -H "Authorization: Bearer $token" -H "Accept: $MANIFEST_TYPES" \
+    "${FCA_REGISTRY_SCHEME:-https}://$registry/v2/$path/manifests/$FCA_TAG") || code=000
+  digest=$(tr -d '\r' < "$headers" | awk -F': ' 'tolower($1) == "docker-content-digest" { print $2 }' | tail -n1)
+  rm -f "$headers"
+  case "$code" in
+    200) ;;
+    404) return 3 ;;
+    401|403) log "$registry refused an anonymous read of $path ($code): is the package public?"; return 1 ;;
+    *) log "$registry answered $code for $path:$FCA_TAG"; return 1 ;;
+  esac
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { log "$registry gave no usable digest for $path:$FCA_TAG"; return 1; }
+  echo "$digest"
+}
+
+main() {
+  local want source rc=0 current
+  if [[ "${1:-}" == --resolve ]]; then
+    resolve_tag
+    return
+  fi
+  [[ $# == 0 ]] || { log "usage: fca-poll [--resolve]"; return 2; }
+
+  if [[ -s "$FCA_PIN_FILE" ]]; then
+    want=$(tr -d '[:space:]' < "$FCA_PIN_FILE")
+    source="pin $FCA_PIN_FILE"
+  else
+    want=$(resolve_tag) || rc=$?
+    if ((rc == 3)); then
+      log "$FCA_IMAGE_REPO:$FCA_TAG does not exist yet; nothing to deploy"
+      return 0
+    fi
+    ((rc == 0)) || return 1
+    source="$FCA_IMAGE_REPO:$FCA_TAG"
+  fi
+  [[ "$want" =~ ^sha256:[0-9a-f]{64}$ ]] || { log "$source does not hold a sha256 digest"; return 1; }
+
+  current=$(cat "$FCA_STATE_DIR/current" 2>/dev/null || true)
+  [[ "$want" == "$current" ]] && return 0
+  if grep -qxF "$want" "$FCA_STATE_DIR/failed" 2>/dev/null; then
+    log "$want ($source) failed before; not retrying it"
+    return 0
+  fi
+
+  log "$source names $want; deployed is ${current:-nothing}. Handing it to fca-apply"
+  exec sudo -n "$FCA_APPLY" "$want"
+}
+
+main "$@"

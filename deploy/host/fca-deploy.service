@@ -1,0 +1,14 @@
+[Unit]
+Description=Family Coordination App pull deploy (one poll of the prod tag)
+Documentation=https://github.com/sirmaelstrom/family-coordination-app/blob/master/docs/deploy.md
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=fca-deploy
+Group=fca-deploy
+ExecStart=/usr/local/lib/fca-deploy/fca-poll
+# A deploy pulls, dumps the database and waits for the readback; give it room, then stop it.
+TimeoutStartSec=20min
+PrivateTmp=yes

@@ -607,6 +607,11 @@ app.MapFallbackToFile("/settings/{**slug}", "index.html");
 // Health check endpoint for Docker
 app.MapGet("/health", () => Results.Ok("healthy")).DisableRateLimiting();
 
+// The commit this image was built from (Dockerfile build arg FCA_BUILD_SHA). The pull deploy (deploy/host/fca-apply)
+// and publish.yml's confirm job read it back to know the new build is the one answering.
+var buildSha = app.Configuration["FCA_BUILD_SHA"] is { Length: > 0 } sha ? sha : "unknown";
+app.MapGet("/health/version", () => Results.Ok(new { sha = buildSha })).DisableRateLimiting();
+
 // Auth endpoint (minimal API) — the login/onboarding Razor Pages' sign-in forms POST here.
 // Login-CSRF hardening: initiating the OAuth challenge requires a valid antiforgery token (every sign-in
 // form embeds one via @Html.AntiForgeryToken()), so a cross-site page cannot silently log the victim's
