@@ -20,7 +20,7 @@ public sealed class SafeRecipeFetcherTests
     [InlineData("10.1.2.3", false)]
     [InlineData("172.16.0.1", false)]
     [InlineData("172.31.255.255", false)]
-    [InlineData("192.168.50.65", false)]
+    [InlineData("192.168.0.1", false)]
     [InlineData("169.254.169.254", false)] // cloud metadata
     [InlineData("100.64.0.1", false)]      // CGNAT
     [InlineData("0.0.0.0", false)]
