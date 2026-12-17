@@ -52,14 +52,19 @@ RUN apk add --no-cache curl ca-certificates \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 
-# Create directories for logs, uploads, and data protection keys
-RUN mkdir -p /app/logs /app/wwwroot/uploads /root/.aspnet/DataProtection-Keys
-
 # Pull in the pinned yt-dlp from the alpine downloader.
 COPY --from=ytdlp-downloader /yt-dlp /usr/local/bin/yt-dlp
 
 # Copy published app
 COPY --from=build /app/publish .
+
+# Run as the base image's non-root `app` user (uid/gid 1654). It owns only the directories it writes:
+# logs, uploads and the DataProtection keyring (Program.cs keeps keys under the user profile, so
+# /home/app/.aspnet). In production these are host bind mounts, whose host permissions must grant
+# uid 1654 access (docs/deploy.md); ownership in the image does not reach a mounted directory.
+RUN mkdir -p /app/logs /app/wwwroot/uploads /home/app/.aspnet/DataProtection-Keys \
+    && chown app:app /app/logs /app/wwwroot/uploads /home/app/.aspnet /home/app/.aspnet/DataProtection-Keys
+USER app
 
 # Set environment variables
 ENV ASPNETCORE_URLS=http://+:8080

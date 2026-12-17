@@ -176,6 +176,23 @@ sed -i '/^APP_LOGS_PATH=/d' "$CASE/app.env"; echo "APP_LOGS_PATH=data/logs" >> "
 FCA_DEPLOY_CONF="$CASE/deploy.conf" FCA_TEST_NONROOT=1 bash "$APPLY" --check > "$CASE/out" 2>&1
 check "--check reports the relative data path" "$(grep -q 'FAIL.*APP_LOGS_PATH' "$CASE/out"; echo $?)"
 
+echo "(check) the postgres secret: root 600, or 640 with read for the app uid only"
+command -v setfacl >/dev/null || { FAILS=$((FAILS + 1)); echo "  FAIL - setfacl not installed (apt-get install acl)"; }
+for spec in \
+  "secret-600|ok|chmod 600" \
+  "secret-acl-app|ok|chmod 600; setfacl -m u:1654:r" \
+  "secret-644|FAIL|chmod 644" \
+  "secret-acl-other-uid|FAIL|chmod 600; setfacl -m u:1000:r" \
+  "secret-acl-group-read|FAIL|chmod 600; setfacl -m u:1654:r,g::r"; do
+  IFS='|' read -r name want steps <<<"$spec"
+  new_case "$name"
+  printf 'pw\n' > "$CASE/pg_secret"
+  IFS=';' read -ra cmds <<<"$steps"
+  for c in "${cmds[@]}"; do eval "${c# } \"\$CASE/pg_secret\""; done
+  FCA_DEPLOY_CONF="$CASE/deploy.conf" FCA_TEST_NONROOT=1 bash "$APPLY" --check > "$CASE/out" 2>&1
+  check "$name: --check says $want for the secret ($(stat -c %a "$CASE/pg_secret"))" "$(grep -qE "^$want +.*pg_secret" "$CASE/out"; echo $?)"
+done
+
 echo "(apply) a build that never answers with its commit is rolled back"
 new_case unhealthy "IMAGE_SHA=$S1" "NEW_SHA=$S1" "NEW_HEALTHY=0" "PREV_IMAGE=$REPO_IMG@$D2"
 echo "$D2" > "$CASE/state/current"; echo "$S0" > "$CASE/state/current_sha"

@@ -230,6 +230,20 @@ deploy() {
   die 5 "the new build failed its readback and the rollback to $prev_ref did not come up"
 }
 
+# The app container runs as the image's app user (uid 1654) and reads the postgres secret through its bind mount,
+# so the file is root 600 plus one ACL entry granting that uid read (docs/deploy.md). Anything wider fails.
+FCA_APP_UID=${FCA_APP_UID:-1654}
+secret_file_ok() {
+  local f=$1 owner=root acl want
+  [[ -n "${FCA_TEST_NONROOT:-}" ]] && owner=$(id -un)
+  [[ -f "$f" && "$(stat -c %U "$f")" == "$owner" ]] || return 1
+  [[ "$(stat -c %a "$f")" == 600 ]] && return 0
+  [[ "$(stat -c %a "$f")" == 640 ]] || return 1
+  acl=$(getfacl -cp "$f" 2>/dev/null | grep -v '^$' | LC_ALL=C sort) || return 1
+  want=$(printf '%s\n' 'user::rw-' "user:$FCA_APP_UID:r--" 'group::---' 'mask::r--' 'other::---' | LC_ALL=C sort)
+  [[ "$acl" == "$want" ]]
+}
+
 check() {
   local bad=0 v
   ok() { echo "ok   $*"; }
@@ -242,7 +256,8 @@ check() {
     command -v "$v" >/dev/null && ok "$v found" || no "$v not on PATH"
   done
   [[ -f "$FCA_ENV_FILE" && "$(stat -c '%U %a' "$FCA_ENV_FILE")" == "root 600" ]] && ok "$FCA_ENV_FILE root 600" || no "$FCA_ENV_FILE missing or not root 600"
-  [[ -f "$FCA_PG_SECRET_FILE" && "$(stat -c '%U %a' "$FCA_PG_SECRET_FILE")" == "root 600" ]] && ok "$FCA_PG_SECRET_FILE root 600" || no "$FCA_PG_SECRET_FILE missing or not root 600"
+  secret_file_ok "$FCA_PG_SECRET_FILE" && ok "$FCA_PG_SECRET_FILE root 600, or 640 with read for uid $FCA_APP_UID only" \
+    || no "$FCA_PG_SECRET_FILE missing, not root-owned, or readable by more than root and uid $FCA_APP_UID"
   if [[ -f "$FCA_ENV_FILE" ]]; then
     for v in $DATA_PATH_VARS; do
       p=$(data_path_problem "$v")
