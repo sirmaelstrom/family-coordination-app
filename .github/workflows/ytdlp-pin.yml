@@ -1,0 +1,66 @@
+name: yt-dlp pin
+
+# The Dockerfile pins yt-dlp by version and SHA-256. Site changes break old yt-dlp releases, so a
+# pin that falls behind decays silently. This fails when the pinned hash no longer matches the
+# release's SHA2-256SUMS, or when a newer release has been out for more than STALE_DAYS.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .github/workflows/ytdlp-pin.yml
+
+permissions:
+  contents: read
+
+env:
+  STALE_DAYS: 14
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check the pin against upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^ARG YTDLP_VERSION=([0-9.]+)$/\1/p' Dockerfile)
+          sha=$(sed -nE 's/^ARG YTDLP_SHA256=([0-9a-f]{64})$/\1/p' Dockerfile)
+          [[ -n "$version" && -n "$sha" ]] || { echo "::error::no YTDLP_VERSION / YTDLP_SHA256 pin in Dockerfile"; exit 1; }
+          upstream=$(curl -fsSL "https://github.com/yt-dlp/yt-dlp/releases/download/$version/SHA2-256SUMS" \
+            | awk '$2 == "yt-dlp_linux" {print $1}')
+          if [[ "$upstream" != "$sha" ]]; then
+            echo "::error::Dockerfile pins $sha for yt-dlp $version; its SHA2-256SUMS says '${upstream:-nothing}'"
+            exit 1
+          fi
+          echo "pin $version $sha matches upstream SHA2-256SUMS"
+          # Age is measured from the first release after the pin, not from the newest one: a project that
+          # releases more often than STALE_DAYS would otherwise keep resetting the clock.
+          releases=$(gh api "repos/yt-dlp/yt-dlp/releases?per_page=100" \
+            --jq "[.[] | select(.draft == false and .prerelease == false) | {tag: .tag_name, at: .published_at}]")
+          pinned_at=$(jq -r --arg v "$version" ".[] | select(.tag == \$v) | .at" <<<"$releases")
+          if [[ -z "$pinned_at" ]]; then
+            echo "::error::yt-dlp $version is not among the last 100 releases. Bump YTDLP_VERSION and YTDLP_SHA256."
+            exit 1
+          fi
+          next=$(jq -r --arg t "$pinned_at" "[.[] | select(.at > \$t)] | sort_by(.at) | first // empty | \"\\(.tag) \\(.at)\"" <<<"$releases")
+          if [[ -z "$next" ]]; then
+            echo "pin is the latest release"
+          else
+            read -r tag published <<<"$next"
+            age=$(( ($(date +%s) - $(date -d "$published" +%s)) / 86400 ))
+            echo "yt-dlp $tag, the first release after the pinned $version, came out $age day(s) ago"
+            if (( age > STALE_DAYS )); then
+              echo "::error::yt-dlp pin $version is stale: newer releases since $tag ($age days). Bump YTDLP_VERSION and YTDLP_SHA256 from the new release's SHA2-256SUMS."
+              exit 1
+            fi
+          fi
