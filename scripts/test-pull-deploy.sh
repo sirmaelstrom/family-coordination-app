@@ -98,7 +98,7 @@ new_case() {
   : > "$CASE/calls"
   printf 'NEW_DIGEST=%s\n' "${NEW_DIGEST:-$D1}" > "$CASE/scenario"
   for line in "$@"; do printf '%s\n' "$line" >> "$CASE/scenario"; done
-  printf 'POSTGRES_USER=fam\nPOSTGRES_DATA_PATH=/srv/pg\n' > "$CASE/app.env"
+  printf 'POSTGRES_USER=fam\nPOSTGRES_DATA_PATH=/srv/pg\nAPP_DATAPROTECTION_PATH=/srv/fca/dataprotection\nAPP_UPLOADS_PATH=/srv/fca/uploads\nAPP_LOGS_PATH=/srv/fca/logs\n' > "$CASE/app.env"
   cat > "$CASE/deploy.conf" <<CONF
 $(sed '/^PATH=/d' "$ROOT/deploy/host/deploy.conf")
 FCA_SRC=$CASE/src
@@ -157,6 +157,24 @@ new_case no-data-path "IMAGE_SHA=$S1"
 printf 'POSTGRES_USER=fam\n' > "$CASE/app.env"
 rc=$(apply "$D1")
 check "no POSTGRES_DATA_PATH: exit 6 (got $rc), no compose" "$([[ $rc == 6 ]] && ! called 'docker compose'; echo $?)"
+
+echo "(apply) data paths that a checkout would wipe are refused before the checkout"
+for spec in \
+  "uploads-unset|APP_UPLOADS_PATH|" \
+  "logs-relative|APP_LOGS_PATH|./data/logs" \
+  "keys-under-src|APP_DATAPROTECTION_PATH|@SRC@/data/dataprotection" \
+  "pg-dotdot-into-src|POSTGRES_DATA_PATH|@SRC@/../src/pgdata"; do
+  IFS='|' read -r name var value <<<"$spec"
+  new_case "$name" "IMAGE_SHA=$S1" "NEW_SHA=$S1" "PREV_IMAGE=familyapp:latest"
+  value=${value//@SRC@/$CASE/src}
+  sed -i "/^$var=/d" "$CASE/app.env"; [[ -n "$value" ]] && echo "$var=$value" >> "$CASE/app.env"
+  rc=$(apply "$D1")
+  check "$name: exit 6 (got $rc), names $var, no checkout, no compose" "$([[ $rc == 6 ]] && grep -qF "$var" "$CASE/err" && ! called 'checkout' && ! called 'clean' && ! called 'docker compose'; echo $?)"
+done
+new_case check-paths
+sed -i '/^APP_LOGS_PATH=/d' "$CASE/app.env"; echo "APP_LOGS_PATH=data/logs" >> "$CASE/app.env"
+FCA_DEPLOY_CONF="$CASE/deploy.conf" FCA_TEST_NONROOT=1 bash "$APPLY" --check > "$CASE/out" 2>&1
+check "--check reports the relative data path" "$(grep -q 'FAIL.*APP_LOGS_PATH' "$CASE/out"; echo $?)"
 
 echo "(apply) a build that never answers with its commit is rolled back"
 new_case unhealthy "IMAGE_SHA=$S1" "NEW_SHA=$S1" "NEW_HEALTHY=0" "PREV_IMAGE=$REPO_IMG@$D2"

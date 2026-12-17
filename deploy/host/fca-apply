@@ -90,6 +90,26 @@ postgres_running() { grep -qx familyapp-postgres <<<"$(docker ps --format '{{.Na
 
 env_value() { grep -E "^[[:space:]]*$1=" "$FCA_ENV_FILE" | tail -n1 | cut -d= -f2- | tr -d '"' | xargs || true; }
 
+# Compose falls back to ./data/... (relative to FCA_SRC) for an unset path, and checkout_source runs `git clean` on
+# FCA_SRC, so a data path that is unset, relative, or inside FCA_SRC would be mounted empty, then wiped. Runs before
+# the checkout.
+DATA_PATH_VARS="POSTGRES_DATA_PATH APP_DATAPROTECTION_PATH APP_UPLOADS_PATH APP_LOGS_PATH"
+data_path_problem() { # var name; prints the problem, or nothing when the path is safe
+  local v src
+  v=$(env_value "$1")
+  [[ -n "$v" ]] || { echo "$1 is unset in $FCA_ENV_FILE"; return; }
+  [[ "$v" == /* ]] || { echo "$1=$v is relative"; return; }
+  v=$(realpath -m "$v"); src=$(realpath -m "$FCA_SRC")
+  if [[ "$v" == "$src" || "$v" == "$src"/* ]]; then echo "$1=$v is inside $FCA_SRC, which every deploy cleans"; fi
+}
+guard_data_paths() {
+  local var problem
+  for var in $DATA_PATH_VARS; do
+    problem=$(data_path_problem "$var")
+    [[ -z "$problem" ]] || die 6 "$problem; refusing (set it to an absolute path outside $FCA_SRC)"
+  done
+}
+
 # The deploy recreates the app and may recreate postgres. If POSTGRES_DATA_PATH is unset or not an initialised
 # cluster, postgres would initdb a fresh empty database (DEPLOY-SAFETY.md).
 guard_database() {
@@ -175,6 +195,7 @@ deploy() {
     die 3 "$digest failed before; refusing it (fca-apply --force overrides)"
   fi
 
+  guard_data_paths
   rc=0; sha=$(verify_image "$digest") || rc=$?
   ((rc == 0)) || { ((rc == 7)) && die 7 "could not pull $ref"; die 3 "$digest is not signed by $(signer_identity); refusing"; }
   rc=0; checkout_source "$sha" || rc=$?
@@ -222,7 +243,12 @@ check() {
   done
   [[ -f "$FCA_ENV_FILE" && "$(stat -c '%U %a' "$FCA_ENV_FILE")" == "root 600" ]] && ok "$FCA_ENV_FILE root 600" || no "$FCA_ENV_FILE missing or not root 600"
   [[ -f "$FCA_PG_SECRET_FILE" && "$(stat -c '%U %a' "$FCA_PG_SECRET_FILE")" == "root 600" ]] && ok "$FCA_PG_SECRET_FILE root 600" || no "$FCA_PG_SECRET_FILE missing or not root 600"
-  [[ -f "$FCA_ENV_FILE" && -n "$(env_value POSTGRES_DATA_PATH)" ]] && ok "POSTGRES_DATA_PATH set" || no "POSTGRES_DATA_PATH unset in $FCA_ENV_FILE"
+  if [[ -f "$FCA_ENV_FILE" ]]; then
+    for v in $DATA_PATH_VARS; do
+      p=$(data_path_problem "$v")
+      [[ -z "$p" ]] && ok "$v absolute, outside $FCA_SRC" || no "$p"
+    done
+  fi
   [[ "$(git -C "$FCA_SRC" remote get-url origin 2>/dev/null)" =~ ^https://github\.com/$FCA_REPO(\.git)?$ ]] && ok "$FCA_SRC tracks $FCA_REPO" || no "$FCA_SRC is not a clone of https://github.com/$FCA_REPO"
   docker info >/dev/null 2>&1 && ok "docker daemon reachable" || no "docker daemon not reachable"
   return "$bad"
