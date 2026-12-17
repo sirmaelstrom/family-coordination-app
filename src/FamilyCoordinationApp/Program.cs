@@ -381,6 +381,7 @@ builder.Services.AddAppRateLimiting(builder.Configuration);
 
 // Add services to the container.
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 
 // De-Blazor WP-10/WP-11/WP-12: Razor Pages host the static peripheral pages (login/legal/error) and
 // the onboarding flows. The Blazor Server runtime (Razor Components, InteractiveServer circuit,
@@ -431,13 +432,13 @@ forwardedHeadersOptions.KnownProxies.Add(IPAddress.IPv6Loopback);
 forwardedHeadersOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12)); // Docker bridge networks
 forwardedHeadersOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("127.0.0.0"), 8));   // Loopback
 app.UseForwardedHeaders(forwardedHeadersOptions);
+app.UseSecurityHeaders();
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-    app.UseHsts();
+    app.UseHsts(); // max-age one year (AddHsts above)
 }
 // The /api EXCEPTION half (see ApiExceptionResponse): environment-independent, and it must wrap the
 // status-code branches below — an exception thrown anywhere deeper (model binding, a handler, auth) is
