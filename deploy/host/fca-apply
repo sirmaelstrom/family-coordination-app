@@ -72,6 +72,12 @@ checkout_source() {
   git -C "$FCA_SRC" clean -ffdq || return 2
 }
 
+# A commit deployed before is already local and already checked against the branch: no fetch, so a rollback
+# works while GitHub is unreachable. Falls back to checkout_source if the commit is missing.
+restore_source() {
+  { git -C "$FCA_SRC" checkout --quiet --force --detach "$1" && git -C "$FCA_SRC" clean -ffdq; } || checkout_source "$1"
+}
+
 compose() { # image ref, compose args...
   local image=$1; shift
   FCA_IMAGE="$image" POSTGRES_SECRET_FILE="$FCA_PG_SECRET_FILE" docker compose \
@@ -137,6 +143,13 @@ wait_for_health() {
 state() { cat "$FCA_STATE_DIR/$1" 2>/dev/null || true; }
 set_state() { printf '%s\n' "$2" > "$FCA_STATE_DIR/$1.tmp" && mv -f "$FCA_STATE_DIR/$1.tmp" "$FCA_STATE_DIR/$1"; }
 
+# A digest that has now come up healthy (after --force) is no longer refused, so a later rollback to it works.
+clear_failed() {
+  local f="$FCA_STATE_DIR/failed"
+  [[ -f "$f" ]] || return 0
+  { grep -vxF "$1" "$f" || true; } > "$f.tmp" && mv -f "$f.tmp" "$f"
+}
+
 prune_images() { # keep the refs given
   local ref keep
   docker images --digests --format '{{.Repository}}@{{.Digest}}' "$FCA_IMAGE_REPO" | while read -r ref; do
@@ -179,6 +192,7 @@ deploy() {
     set_state previous_sha "$prev_sha"
     set_state current "$digest"
     set_state current_sha "$sha"
+    clear_failed "$digest"
     prune_images "$ref" "$prev_ref"
     log "deployed $FCA_BRANCH@$sha ($digest)"
     return 0
@@ -188,7 +202,7 @@ deploy() {
   docker logs --tail 40 familyapp-app >&2 2>&1 || true
   [[ -n "$prev_ref" ]] || die 5 "the new build failed its readback and there is no previous image to return to"
   log "rolling back to $prev_ref"
-  if [[ -n "$prev_sha" ]]; then checkout_source "$prev_sha" || log "WARNING: could not check out $prev_sha; rolling back with $sha's compose files"; fi
+  if [[ -n "$prev_sha" ]]; then restore_source "$prev_sha" || log "WARNING: could not check out $prev_sha; rolling back with $sha's compose files"; fi
   if compose "$prev_ref" up -d --remove-orphans && wait_for_health; then
     die 4 "the new build failed its readback; $prev_ref is serving again and $digest is on the failed list"
   fi

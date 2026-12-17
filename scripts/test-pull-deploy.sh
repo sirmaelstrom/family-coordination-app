@@ -165,11 +165,21 @@ rc=$(apply "$D1")
 check "exit 4 (got $rc)" "$([[ $rc == 4 ]]; echo $?)"
 check "compose ran the new digest, then the previous image" "$([[ $(count 'docker compose') == 2 ]] && called "FCA_IMAGE=$REPO_IMG@$D2 "; echo $?)"
 check "the previous commit's compose files were checked out for the rollback" "$(yes_ called "checkout --quiet --force --detach $S0")"
+check "the rollback checks out the previous commit without fetching again" "$([[ $(count ' fetch ') == 1 ]]; echo $?)"
 check "the digest is on the failed list; current still names the old one" "$(grep -qxF "$D1" "$CASE/state/failed" && [[ "$(st current)" == "$D2" ]]; echo $?)"
 rc=$(apply "$D1")
 check "a known-failed digest is refused without --force (exit 3, got $rc)" "$([[ $rc == 3 && $(count 'cosign verify') == 1 ]]; echo $?)"
 rc=$(apply --force "$D1")
 check "--force tries it again (cosign asked again)" "$([[ $(count 'cosign verify') == 2 ]]; echo $?)"
+
+echo "(apply) a digest that --force deploys is taken off the failed list"
+new_case force-ok "IMAGE_SHA=$S1" "NEW_SHA=$S1" "PREV_IMAGE=$REPO_IMG@$D2"
+printf '%s\n%s\n' "$D2" "$D1" > "$CASE/state/failed"
+rc=$(apply --force "$D1")
+check "exit 0 (got $rc); D1 off the failed list, D2 still on it" "$([[ $rc == 0 ]] && ! grep -qxF "$D1" "$CASE/state/failed" && grep -qxF "$D2" "$CASE/state/failed"; echo $?)"
+echo "$D2" > "$CASE/state/current"
+rc=$(apply "$D1")
+check "a later plain apply of it (a rollback) is not refused (got $rc)" "$([[ $rc == 0 && $(count 'cosign verify') == 2 ]]; echo $?)"
 
 echo "(apply) --verify prints the commit and changes nothing"
 new_case verify "IMAGE_SHA=$S1"
