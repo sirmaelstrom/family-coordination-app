@@ -44,6 +44,7 @@ import type { ClearCheckedSnapshot } from './api';
 import { clearedNotice } from './clearChecked.ts';
 import { adoptItem, adoptReorderVersions } from './itemSync';
 import {
+  classifyFailure,
   Resource,
   type MutationOutcome,
   type MutationSpec,
@@ -51,12 +52,15 @@ import {
   type RunSpec,
 } from '#lib/data/resource.svelte.ts';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
+import type { AddAttempt, UnsettledAdd } from './addRequest';
 
 /** What one detail load fetched: the list it was asked for (null when none selected / not found). */
 interface LoadedList {
   listId: number | null;
   list: ShoppingListDto | null;
   notFound: boolean;
+  /** Which detail fetch this was, counted from 1. */
+  seq: number;
 }
 
 const ITEM_CHANGED = 'That item changed — the list was refreshed.';
@@ -97,16 +101,20 @@ export class ShoppingListState {
   #detail = new Resource<LoadedList>({
     fetch: async () => {
       const listId = this.currentListId;
-      if (listId == null) return { listId, list: null, notFound: false };
+      const seq = ++this.#fetchSeq;
+      if (listId == null) return { listId, list: null, notFound: false, seq };
       try {
-        return { listId, list: await getList(listId), notFound: false };
+        return { listId, list: await getList(listId), notFound: false, seq };
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) throw e;
-        return { listId, list: null, notFound: true };
+        return { listId, list: null, notFound: true, seq };
       }
     },
-    commit: ({ listId, list, notFound }) => {
+    commit: ({ listId, list, notFound, seq }) => {
       this.#loadEnded = true;
+      // A load that STARTED after a failed add has landed: the shopper can now see whether it was saved, so
+      // typing it again is a real second item.
+      if (this.unsettledAdd && seq > this.unsettledAdd.mark) this.unsettledAdd = null;
       this.#awaitingRefresh = new Set(); // the refresh landed: a failed reorder's items are resynced
       if (listId == null) {
         this.list = null;
@@ -326,21 +334,58 @@ export class ShoppingListState {
     });
   }
 
+  /**
+   * An add with no answer yet, or whose answer was lost: it may or may not have been saved. Its id is reused by a
+   * reopened add dialog until a list load that started after the failure has landed.
+   */
+  unsettledAdd: UnsettledAdd | null = null;
+  #fetchSeq = 0;
+
   /** Add an item (not optimistic: the server assigns the id). */
-  async addItem(value: Parameters<typeof addItem>[1]): Promise<MutationOutcome> {
+  async addItem(value: Parameters<typeof addItem>[1], attempt?: AddAttempt): Promise<MutationOutcome> {
     const listId = this.#shownListId();
     if (listId == null || !this.list) return 'skipped';
-    return this.#mutate({
-      call: () => addItem(listId, value),
+    const requestId = attempt?.requestId;
+    let serverConflict: string | null = null;
+    const outcome = await this.#mutate({
+      call: async () => {
+        // An earlier send of this same add that is still unsettled.
+        const earlier = this.unsettledAdd?.requestId === requestId ? this.unsettledAdd : null;
+        if (attempt) this.unsettledAdd = { ...attempt, listId, mark: Infinity };
+        try {
+          return await addItem(listId, requestId ? { ...value, requestId } : value);
+        } catch (e) {
+          const failure = classifyFailure(e);
+          if (attempt && failure === 'failed') {
+            // Marked before the background refresh this failure starts, so that refresh counts as "after".
+            this.unsettledAdd = { ...attempt, listId, mark: this.#fetchSeq };
+          } else if (failure === 'rejected' && this.unsettledAdd?.requestId === requestId) {
+            this.unsettledAdd = earlier; // this send saved nothing (e.g. 429), but the earlier one still may have
+          } else if (requestId && e instanceof ApiError && e.isConflict) {
+            serverConflict = e.message; // e.g. "already added, and has since been removed": say what is true
+          }
+          throw e;
+        }
+      },
+      reload: 'on-error', // a failed add may have landed: refresh so the shopper can see it
       commit: (created) => {
-        if (this.list?.id === listId) this.list.items = [...this.list.items, created];
+        // A retry the server recognised answers with the row it already has: replace it, never show it twice.
+        if (this.list?.id === listId)
+          this.list.items = [...this.list.items.filter((i) => i.id !== created.id), created];
       },
       messages: {
-        conflict: LIST_CHANGED,
+        get conflict() {
+          return serverConflict ?? LIST_CHANGED;
+        },
         rejected: "That item couldn't be added — the list was refreshed.",
         failed: "Couldn't add that item right now.",
       },
     });
+    if ((outcome === 'ok' || outcome === 'conflict') && this.unsettledAdd?.requestId === requestId)
+      this.unsettledAdd = null;
+    // Offline, the refresh after a failed add fails too. The add got through now, so clear that error with a new load.
+    if (outcome === 'ok' && this.error) void this.#detail.load();
+    return outcome;
   }
 
   /**

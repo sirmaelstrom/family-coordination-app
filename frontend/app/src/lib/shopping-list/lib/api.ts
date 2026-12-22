@@ -29,6 +29,8 @@ export interface AddItemBody {
   quantity?: number | null;
   unit?: string | null;
   category?: string | null;
+  /** One per add-dialog submission, reused for its retries, so a retry after a lost answer is not added twice. */
+  requestId?: string;
 }
 
 export interface SortOrderUpdate {

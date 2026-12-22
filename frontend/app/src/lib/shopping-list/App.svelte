@@ -11,6 +11,7 @@
   import CategorySection from './lib/components/CategorySection.svelte';
   import HeaderBar, { type MenuAction } from './lib/components/HeaderBar.svelte';
   import ItemDialog, { type ItemFormValue } from './lib/components/ItemDialog.svelte';
+  import { nextAddAttempt, openAddAttempt, reopenAddAttempt, type AddAttempt } from './lib/addRequest';
   import PromptDialog from '#lib/shared/PromptDialog.svelte';
   import ConfirmDialog from '#lib/shared/ConfirmDialog.svelte';
   import GenerateDialog from './lib/components/GenerateDialog.svelte';
@@ -50,6 +51,7 @@
   let itemDialogMode = $state<'add' | 'edit'>('add');
   let itemDialogInitial = $state<ShoppingListItemDto | null>(null);
   let itemDialogSubmitting = $state(false);
+  let addAttempt: AddAttempt = openAddAttempt();
 
   let confirmDeleteOpen = $state(false);
   let pendingDelete = $state<ShoppingListItemDto | null>(null);
@@ -158,6 +160,7 @@
   function openAdd() {
     itemDialogMode = 'add';
     itemDialogInitial = null;
+    addAttempt = reopenAddAttempt(sl.unsettledAdd, sl.currentListId);
     itemDialogOpen = true;
   }
 
@@ -173,7 +176,7 @@
     try {
       const outcome =
         itemDialogMode === 'add'
-          ? await sl.addItem(value)
+          ? await sl.addItem(value, (addAttempt = nextAddAttempt(addAttempt, list.id, value)))
           : itemDialogInitial
             ? await sl.editItem(itemDialogInitial, value)
             : 'skipped';

@@ -3,6 +3,7 @@ using FamilyCoordinationApp.Constants;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
+using FamilyCoordinationApp.Services.AgentAccess;
 using FamilyCoordinationApp.Services.Interfaces;
 using FamilyCoordinationApp.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -383,12 +384,25 @@ public static class ShoppingListEndpoints
         return Results.Ok(ToItemDto(item));
     }
 
+    /// <summary>The operation name the add dialog's request ids are recorded under, distinct from the agent's tools.</summary>
+    private const string UiAddItemOperation = "ui:add_shopping_item";
+
+    /// <summary>
+    /// The row a recorded add saved. An item id alone does not name it: ids are max+1 within a list, so deleting the
+    /// newest item hands its id to the next one. The time it was added tells the two apart.
+    /// </summary>
+    private sealed record SavedAdd(int ItemId, long AddedAtMicroseconds);
+
+    /// <summary>Whole microseconds, the precision the database keeps, so a time compares equal after a round trip.</summary>
+    private static long Microseconds(DateTime time) => time.Ticks / TimeSpan.TicksPerMicrosecond;
+
     private static async Task<IResult> AddItem(
         int listId,
         AddItemRequest req,
         CallerScope caller,
         IShoppingListService svc,
         IDbContextFactory<ApplicationDbContext> dbFactory,
+        HttpContext http,
         CancellationToken ct)
     {
         var list = await svc.GetShoppingListAsync(caller.HouseholdId, listId, ct);
@@ -409,14 +423,47 @@ public static class ShoppingListEndpoints
             AddedByUserId = caller.UserId,
         };
 
-        var saved = await svc.AddManualItemAsync(item, ct);
+        int savedItemId;
+        if (req.RequestId is null)
+        {
+            // An old open tab sends no id: unchanged behaviour, every request adds a row.
+            savedItemId = (await svc.AddManualItemAsync(item, ct)).ItemId;
+        }
+        else
+        {
+            // The add dialog keeps one id for every retry of one submission. The id is recorded in the same
+            // transaction as the row (AgentOperations), so a retry after a lost answer is recognised, never re-added.
+            var payload = new { listId, name = item.Name, quantity = item.Quantity, unit = item.Unit, category = item.Category };
+            var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
+            var outcome = await runner.RunAsync(UiAddItemOperation, req.RequestId, payload, dryRun: false,
+                async token =>
+                {
+                    var added = await svc.AddManualItemAsync(item, token);
+                    return new SavedAdd(added.ItemId, Microseconds(added.AddedAt));
+                }, ct);
+            savedItemId = outcome.Result.ItemId;
+            if (outcome.Replayed)
+            {
+                // Answer with the row as it is now: someone may have checked, renamed or deleted it since.
+                await using var current = await dbFactory.CreateDbContextAsync(ct);
+                var now = await current.ShoppingListItems
+                    .Include(i => i.AddedBy)
+                    .FirstOrDefaultAsync(i => i.ShoppingListId == listId && i.ItemId == savedItemId, ct);
+                if (now is null || Microseconds(now.AddedAt) != outcome.Result.AddedAtMicroseconds)
+                {
+                    throw new ConflictException(
+                        "That item was already added, and has since been removed from the list. It was not added again.");
+                }
+                return Results.Ok(ToItemDto(now));
+            }
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var withAuthor = await db.ShoppingListItems
             .Include(i => i.AddedBy)
             .FirstAsync(
                 i => i.ShoppingListId == listId
-                    && i.ItemId == saved.ItemId,
+                    && i.ItemId == savedItemId,
                 ct);
 
         return Results.Created(
@@ -518,7 +565,8 @@ public static class ShoppingListEndpoints
         [Display(Name = "Item name"), RequiredText, MaxTextLength(FieldLengths.ShoppingListItem.Name)] string Name,
         decimal? Quantity,
         [Display(Name = "Unit"), MaxTextLength(FieldLengths.ShoppingListItem.Unit)] string? Unit,
-        [Display(Name = "Category"), MaxTextLength(FieldLengths.ShoppingListItem.Category)] string? Category);
+        [Display(Name = "Category"), MaxTextLength(FieldLengths.ShoppingListItem.Category)] string? Category,
+        string? RequestId = null);
 
     public sealed record CreateListRequest(
         [Display(Name = "List name"), RequiredText, MaxTextLength(FieldLengths.ShoppingList.Name)] string Name);

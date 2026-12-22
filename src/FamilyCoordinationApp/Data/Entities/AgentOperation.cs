@@ -16,7 +16,7 @@ public class AgentOperation : Tenancy.ITenantEntity, Tenancy.IAuditable
     /// <summary>The caller-chosen idempotency key, unique per member.</summary>
     public string RequestId { get; set; } = string.Empty;
 
-    /// <summary>The tool that ran, e.g. <c>add_meal</c>.</summary>
+    /// <summary>The tool that ran, e.g. <c>add_meal</c>, or <c>ui:add_shopping_item</c> for the app's own add dialog.</summary>
     public string Tool { get; set; } = string.Empty;
 
     /// <summary>Uppercase hex SHA-256 of the tool name and its normalized arguments.</summary>
