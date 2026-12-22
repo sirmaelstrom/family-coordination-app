@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { ShoppingListItemDto } from '../types';
   import UserAvatar from '#lib/shared/UserAvatar.svelte';
+  import { oneTap } from '../oneTap.ts';
+  import { WAIT_CUE_MS, waitingRows } from '../waitingCue.svelte.ts';
 
   interface Props {
     item: ShoppingListItemDto;
@@ -14,13 +16,40 @@
 
   let { item, pending, draggable, onToggle, onQuantity, onEdit, onDelete }: Props = $props();
 
+  // The cue waits WAIT_CUE_MS so a fast answer never flashes it; it stays until the write settles.
+  let waiting = $state(false);
+  $effect(() => {
+    if (!pending) {
+      waiting = false;
+      return;
+    }
+    const t = setTimeout(() => (waiting = true), WAIT_CUE_MS);
+    return () => clearTimeout(t);
+  });
+  $effect(() => {
+    if (!waiting) return;
+    const id = item.id;
+    waitingRows.set(id, item.name);
+    return () => waitingRows.delete(id);
+  });
+  const cueId = $derived(`sl-wait-${item.id}`);
+  // The cue takes the edit/delete box, so its buttons fade out; a focused one hands focus to the row's own toggle.
+  let actionsEl: HTMLDivElement | undefined = $state();
+  let bodyEl: HTMLButtonElement | undefined = $state();
+  $effect(() => {
+    if (waiting && actionsEl?.contains(document.activeElement)) bodyEl?.focus();
+  });
+
+  const tapCheckbox = oneTap(() => onToggle(item));
+  const tapBody = oneTap(() => onToggle(item));
+
   function formatQuantity(q: number): string {
     if (q === Math.floor(q)) return q.toFixed(0);
     return q.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
   }
 </script>
 
-<div class="sl-item-row" class:checked={item.isChecked} class:pending>
+<div class="sl-item-row" class:checked={item.isChecked} class:pending class:waiting>
   {#if draggable}
     <span class="sl-drag-handle" aria-label="Drag to reorder" title="Drag to reorder">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -35,7 +64,7 @@
   <button
     type="button"
     class="sl-checkbox"
-    onclick={() => onToggle(item)}
+    onclick={tapCheckbox}
     aria-pressed={item.isChecked}
     aria-label={item.isChecked ? 'Uncheck item' : 'Check item'}
   >
@@ -49,8 +78,10 @@
   <button
     type="button"
     class="sl-body"
-    onclick={() => onToggle(item)}
+    onclick={tapBody}
     aria-label="Toggle {item.name}"
+    aria-describedby={waiting ? cueId : undefined}
+    bind:this={bodyEl}
   >
     <span class="sl-name">{item.name}</span>
   </button>
@@ -93,9 +124,13 @@
     </span>
   {/if}
 
-  <div class="sl-row-actions">
+  <div class="sl-row-actions" bind:this={actionsEl}>
+    {#if waiting}
+      <span class="sl-wait" id={cueId}>Not saved yet</span>
+    {/if}
     <button
       type="button"
+      tabindex={waiting ? -1 : undefined}
       class="sl-icon-btn"
       onclick={() => onEdit(item)}
       aria-label="Edit item"
@@ -107,6 +142,7 @@
     </button>
     <button
       type="button"
+      tabindex={waiting ? -1 : undefined}
       class="sl-icon-btn sl-icon-btn-danger"
       onclick={() => onDelete(item)}
       aria-label="Delete item"
@@ -144,6 +180,42 @@
   }
   .sl-item-row.pending {
     opacity: 0.6;
+  }
+  /* Once the cue shows it stays at full strength; the row's parts keep the fade. The cue fills the edit/delete
+     box, whose size is fixed in every layout, so nothing moves when it comes or goes. */
+  .sl-item-row.pending.waiting {
+    opacity: 1;
+  }
+  .sl-item-row.waiting .sl-drag-handle,
+  .sl-item-row.waiting .sl-checkbox,
+  .sl-item-row.waiting .sl-body,
+  .sl-item-row.waiting .sl-qty,
+  .sl-item-row.waiting .sl-avatar {
+    opacity: 0.6;
+  }
+  .sl-item-row.waiting .sl-row-actions {
+    opacity: 1;
+  }
+  /* Not visibility: hidden. An edit dialog that closes after a slow save hands focus back to its button, and a hidden
+     button would drop it to the page. They leave the tab order instead (tabindex). */
+  .sl-item-row.waiting .sl-icon-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition: none;
+  }
+  .sl-wait {
+    position: absolute;
+    inset: 2px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 2px;
+    border: 1px dashed currentColor;
+    border-radius: var(--radius-sm);
+    font-size: 0.6875rem;
+    line-height: 1.15;
+    color: var(--color-text);
   }
 
   .sl-drag-handle {
@@ -282,6 +354,7 @@
   }
 
   .sl-row-actions {
+    position: relative;
     display: flex;
     gap: 2px;
     flex-shrink: 0;
@@ -308,7 +381,9 @@
     display: grid;
     place-items: center;
     cursor: pointer;
-    transition: background-color 0.15s;
+    transition:
+      background-color 0.15s,
+      opacity 0s 0.15s;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }

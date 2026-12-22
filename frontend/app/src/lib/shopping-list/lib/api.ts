@@ -59,16 +59,17 @@ export async function generateFromMealPlan(
   return apiSend<ShoppingListSummaryDto>(`${BASE}/actions/generate-from-meal-plan`, 'POST', body);
 }
 
-export async function getList(listId: number): Promise<ShoppingListDto> {
-  return apiGet<ShoppingListDto>(`${BASE}/${listId}`);
+export async function getList(listId: number, signal?: AbortSignal): Promise<ShoppingListDto> {
+  return apiGet<ShoppingListDto>(`${BASE}/${listId}`, signal);
 }
 
 export async function patchItem(
   listId: number,
   itemId: number,
   body: PatchItemBody,
+  signal?: AbortSignal,
 ): Promise<ShoppingListItemDto> {
-  return apiSend<ShoppingListItemDto>(`${BASE}/${listId}/items/${itemId}`, 'PATCH', body);
+  return apiSend<ShoppingListItemDto>(`${BASE}/${listId}/items/${itemId}`, 'PATCH', body, signal);
 }
 
 export async function addItem(
