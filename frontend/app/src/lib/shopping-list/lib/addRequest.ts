@@ -1,12 +1,12 @@
 /**
  * The add dialog's request id. One id per submission, kept for every retry of that same
  * submission, so the server can recognise a retry whose first answer was lost. A changed name, amount, unit or
- * category is a new submission with a new id: the server would refuse the old id with other values, and the
- * shopper's edit must never be dropped.
+ * category, or another list on screen, is a new submission with a new id: the server would refuse the old id with
+ * other values, and the shopper's edit must never be dropped.
  */
 export interface AddAttempt {
   requestId: string;
-  /** The values last sent under requestId, or null before the first send. */
+  /** The list and values last sent under requestId, or null before the first send. */
   sent: string | null;
 }
 
@@ -20,16 +20,21 @@ export function openAddAttempt(newId: () => string = newRequestId): AddAttempt {
   return { requestId: newId(), sent: null };
 }
 
-export function nextAddAttempt(prev: AddAttempt, value: object, newId: () => string = newRequestId): AddAttempt {
-  const key = JSON.stringify(value);
+export function nextAddAttempt(
+  prev: AddAttempt,
+  listId: number,
+  value: object,
+  newId: () => string = newRequestId,
+): AddAttempt {
+  const key = JSON.stringify([listId, value]);
   if (prev.sent === null || prev.sent === key) return { requestId: prev.requestId, sent: key };
   return { requestId: newId(), sent: key };
 }
 
-/** A failed add whose outcome is unknown, until a list load that started after the failure has landed. */
+/** An add whose outcome is unknown: still on the wire, or failed with no list load since that would show it. */
 export interface UnsettledAdd extends AddAttempt {
   listId: number;
-  /** Detail loads started before the failure; a load numbered above this started after it. */
+  /** Detail loads started before the failure; a load numbered above this started after it. Infinity until it fails. */
   mark: number;
 }
 

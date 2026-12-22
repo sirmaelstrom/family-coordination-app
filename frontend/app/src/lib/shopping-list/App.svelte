@@ -176,7 +176,7 @@
     try {
       const outcome =
         itemDialogMode === 'add'
-          ? await sl.addItem(value, (addAttempt = nextAddAttempt(addAttempt, value)))
+          ? await sl.addItem(value, (addAttempt = nextAddAttempt(addAttempt, list.id, value)))
           : itemDialogInitial
             ? await sl.editItem(itemDialogInitial, value)
             : 'skipped';

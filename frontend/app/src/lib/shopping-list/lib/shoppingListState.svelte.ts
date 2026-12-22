@@ -335,7 +335,7 @@ export class ShoppingListState {
   }
 
   /**
-   * An add whose answer was lost: it may or may not have been saved. Its id is reused by a
+   * An add with no answer yet, or whose answer was lost: it may or may not have been saved. Its id is reused by a
    * reopened add dialog until a list load that started after the failure has landed.
    */
   unsettledAdd: UnsettledAdd | null = null;
@@ -349,12 +349,18 @@ export class ShoppingListState {
     let serverConflict: string | null = null;
     const outcome = await this.#mutate({
       call: async () => {
+        // An earlier send of this same add that is still unsettled.
+        const earlier = this.unsettledAdd?.requestId === requestId ? this.unsettledAdd : null;
+        if (attempt) this.unsettledAdd = { ...attempt, listId, mark: Infinity };
         try {
           return await addItem(listId, requestId ? { ...value, requestId } : value);
         } catch (e) {
-          if (attempt && classifyFailure(e) === 'failed') {
+          const failure = classifyFailure(e);
+          if (attempt && failure === 'failed') {
             // Marked before the background refresh this failure starts, so that refresh counts as "after".
             this.unsettledAdd = { ...attempt, listId, mark: this.#fetchSeq };
+          } else if (failure === 'rejected' && this.unsettledAdd?.requestId === requestId) {
+            this.unsettledAdd = earlier; // this send saved nothing (e.g. 429), but the earlier one still may have
           } else if (requestId && e instanceof ApiError && e.isConflict) {
             serverConflict = e.message; // e.g. "already added, and has since been removed": say what is true
           }
@@ -375,7 +381,10 @@ export class ShoppingListState {
         failed: "Couldn't add that item right now.",
       },
     });
-    if (outcome !== 'failed' && this.unsettledAdd?.requestId === requestId) this.unsettledAdd = null;
+    if ((outcome === 'ok' || outcome === 'conflict') && this.unsettledAdd?.requestId === requestId)
+      this.unsettledAdd = null;
+    // Offline, the refresh after a failed add fails too. The add got through now, so clear that error with a new load.
+    if (outcome === 'ok' && this.error) void this.#detail.load();
     return outcome;
   }
 

@@ -471,7 +471,7 @@ describe('ShoppingListState on one Resource (41337b6f slice 8)', () => {
     vi.mocked(getList).mockClear();
     vi.mocked(addItem).mockRejectedValueOnce(new TypeError('Failed to fetch')); // the server saved item 5
     vi.mocked(getList).mockResolvedValue(listDto(1, [item(1), item(5, { name: 'Milk' })]));
-    expect(await sl.addItem(milk, { requestId: 'req-landed01', sent: JSON.stringify(milk) })).toBe('failed');
+    expect(await sl.addItem(milk, { requestId: 'req-landed01', sent: JSON.stringify([1, milk]) })).toBe('failed');
     await sl.settled();
     expect(getList).toHaveBeenCalled();
     expect(sl.list!.items.map((i) => i.name)).toContain('Milk');
@@ -484,9 +484,9 @@ describe('ShoppingListState on one Resource (41337b6f slice 8)', () => {
     const refresh = deferred<ShoppingListDto>();
     vi.mocked(getList).mockReturnValueOnce(refresh.promise);
     vi.mocked(addItem).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    expect(await sl.addItem(milk, { requestId: 'req-pending1', sent: JSON.stringify(milk) })).toBe('failed');
+    expect(await sl.addItem(milk, { requestId: 'req-pending1', sent: JSON.stringify([1, milk]) })).toBe('failed');
     // Cancel, open again, type Milk again: same id, so the server answers with the saved row.
-    const reopened = nextAddAttempt(reopenAddAttempt(sl.unsettledAdd, sl.currentListId, () => 'fresh-id'), { ...milk }, () => 'other-id');
+    const reopened = nextAddAttempt(reopenAddAttempt(sl.unsettledAdd, sl.currentListId, () => 'fresh-id'), 1, { ...milk }, () => 'other-id');
     expect(reopened.requestId).toBe('req-pending1');
     // ...but a different list never reuses it.
     expect(reopenAddAttempt(sl.unsettledAdd, 999, () => 'fresh-id').requestId).toBe('fresh-id');
@@ -499,14 +499,51 @@ describe('ShoppingListState on one Resource (41337b6f slice 8)', () => {
     const milk = { name: 'Milk', quantity: 1, unit: null, category: 'Dairy' };
     vi.mocked(getList).mockRejectedValueOnce(new TypeError('Failed to fetch'));
     vi.mocked(addItem).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    expect(await sl.addItem(milk, { requestId: 'req-offline1', sent: JSON.stringify(milk) })).toBe('failed');
+    expect(await sl.addItem(milk, { requestId: 'req-offline1', sent: JSON.stringify([1, milk]) })).toBe('failed');
     await sl.settled();
     expect(sl.unsettledAdd?.requestId).toBe('req-offline1');
     expect(reopenAddAttempt(sl.unsettledAdd, sl.currentListId, () => 'fresh-id').requestId).toBe('req-offline1');
+    expect(sl.error).not.toBeNull();
+    vi.mocked(getList).mockResolvedValue(listDto(1, [item(1), item(5, { name: 'Milk' })]));
     vi.mocked(addItem).mockResolvedValueOnce(item(5, { name: 'Milk' }));
-    expect(await sl.addItem(milk, { requestId: 'req-offline1', sent: JSON.stringify(milk) })).toBe('ok');
+    expect(await sl.addItem(milk, { requestId: 'req-offline1', sent: JSON.stringify([1, milk]) })).toBe('ok');
     expect(sl.unsettledAdd).toBeNull();
     expect(sl.list!.items.filter((i) => i.id === 5)).toHaveLength(1);
+    await sl.settled();
+    expect(sl.error).toBeNull(); // back online: the offline refresh's error goes too
+    expect(sl.list!.items.filter((i) => i.id === 5)).toHaveLength(1);
+  });
+
+  it('close and reopen while the add is still on the wire keeps its id, through a load that lands meanwhile', async () => {
+    const milk = { name: 'Milk', quantity: 1, unit: null, category: 'Dairy' };
+    const attempt = { requestId: 'req-onwire01', sent: JSON.stringify([1, milk]) };
+    const answer = deferred<ShoppingListItemDto>();
+    vi.mocked(getList).mockResolvedValue(listDto(1));
+    vi.mocked(addItem).mockReturnValueOnce(answer.promise);
+    const adding = sl.addItem(milk, attempt);
+    void sl.load();
+    expect(reopenAddAttempt(sl.unsettledAdd, sl.currentListId, () => 'fresh-id')).toEqual(attempt);
+    answer.resolve(item(5, { name: 'Milk' }));
+    expect(await adding).toBe('ok');
+    expect(reopenAddAttempt(sl.unsettledAdd, sl.currentListId, () => 'fresh-id').requestId).toBe('fresh-id');
+    await sl.settled();
+  });
+
+  it('a retry refused outright (429) does not forget the lost add; a first send refused outright leaves nothing', async () => {
+    const milk = { name: 'Milk', quantity: 1, unit: null, category: 'Dairy' };
+    const attempt = { requestId: 'req-limited1', sent: JSON.stringify([1, milk]) };
+    vi.mocked(getList).mockRejectedValue(new TypeError('Failed to fetch')); // no refresh lands
+    vi.mocked(addItem).mockRejectedValueOnce(new ApiError(429, 'slow down'));
+    expect(await sl.addItem(milk, attempt)).toBe('rejected');
+    expect(sl.unsettledAdd).toBeNull();
+    await sl.settled();
+    vi.mocked(addItem).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await sl.addItem(milk, attempt)).toBe('failed');
+    await sl.settled();
+    vi.mocked(addItem).mockRejectedValueOnce(new ApiError(429, 'slow down'));
+    expect(await sl.addItem(milk, attempt)).toBe('rejected');
+    await sl.settled();
+    expect(sl.unsettledAdd?.requestId).toBe('req-limited1');
   });
 
   it("a repeat of an add someone removed shows the server's words, not 'list changed'", async () => {

@@ -387,6 +387,15 @@ public static class ShoppingListEndpoints
     /// <summary>The operation name the add dialog's request ids are recorded under, distinct from the agent's tools.</summary>
     private const string UiAddItemOperation = "ui:add_shopping_item";
 
+    /// <summary>
+    /// The row a recorded add saved. An item id alone does not name it: ids are max+1 within a list, so deleting the
+    /// newest item hands its id to the next one. The time it was added tells the two apart.
+    /// </summary>
+    private sealed record SavedAdd(int ItemId, long AddedAtMicroseconds);
+
+    /// <summary>Whole microseconds, the precision the database keeps, so a time compares equal after a round trip.</summary>
+    private static long Microseconds(DateTime time) => time.Ticks / TimeSpan.TicksPerMicrosecond;
+
     private static async Task<IResult> AddItem(
         int listId,
         AddItemRequest req,
@@ -427,17 +436,24 @@ public static class ShoppingListEndpoints
             var payload = new { listId, name = item.Name, quantity = item.Quantity, unit = item.Unit, category = item.Category };
             var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
             var outcome = await runner.RunAsync(UiAddItemOperation, req.RequestId, payload, dryRun: false,
-                async token => (await svc.AddManualItemAsync(item, token)).ItemId, ct);
-            savedItemId = outcome.Result;
+                async token =>
+                {
+                    var added = await svc.AddManualItemAsync(item, token);
+                    return new SavedAdd(added.ItemId, Microseconds(added.AddedAt));
+                }, ct);
+            savedItemId = outcome.Result.ItemId;
             if (outcome.Replayed)
             {
                 // Answer with the row as it is now: someone may have checked, renamed or deleted it since.
                 await using var current = await dbFactory.CreateDbContextAsync(ct);
                 var now = await current.ShoppingListItems
                     .Include(i => i.AddedBy)
-                    .FirstOrDefaultAsync(i => i.ShoppingListId == listId && i.ItemId == savedItemId, ct)
-                    ?? throw new ConflictException(
+                    .FirstOrDefaultAsync(i => i.ShoppingListId == listId && i.ItemId == savedItemId, ct);
+                if (now is null || Microseconds(now.AddedAt) != outcome.Result.AddedAtMicroseconds)
+                {
+                    throw new ConflictException(
                         "That item was already added, and has since been removed from the list. It was not added again.");
+                }
                 return Results.Ok(ToItemDto(now));
             }
         }

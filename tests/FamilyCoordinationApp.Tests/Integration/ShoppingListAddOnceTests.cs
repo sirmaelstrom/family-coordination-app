@@ -132,6 +132,28 @@ public sealed class ShoppingListAddOnceTests(PostgresContainerFixture postgres) 
     }
 
     [Fact]
+    public async Task Repeat_after_a_delete_never_answers_with_the_item_that_took_over_its_id()
+    {
+        // Finer than the database keeps, so this also proves the saved time still matches after a round trip.
+        var start = _factory.Clock.GetUtcNow().UtcDateTime;
+        _factory.Clock.SetUtcNow(start.AddTicks(7));
+        var list = await NewListAsync(Alice);
+        var id = NewId();
+        var milk = (await (await PostAsync(Alice, list, "Milk", 1, id)).Content.ReadFromJsonAsync<Item>(Json))!;
+        (await PostAsync(Alice, list, "Milk", 1, id)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await Amy.DeleteAsync($"/api/shopping-lists/{list}/items/{milk.id}?version={milk.version}")).IsSuccessStatusCode.Should().BeTrue();
+        _factory.Clock.SetUtcNow(start.AddSeconds(1));
+        var eggs = (await (await PostAsync(Amy, list, "Eggs", 6, NewId())).Content.ReadFromJsonAsync<Item>(Json))!;
+        eggs.id.Should().Be(milk.id, "the deleted item's id is handed out again");
+
+        var retry = await PostAsync(Alice, list, "Milk", 1, id);
+        retry.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await retry.Content.ReadAsStringAsync()).Should().Contain("has since been removed");
+        (await ItemsAsync(Alice, list)).Select(i => i.name).Should().Equal("Eggs");
+    }
+
+    [Fact]
     public async Task Repeat_after_someone_else_checked_or_renamed_it_answers_with_their_version()
     {
         var list = await NewListAsync(Alice);
