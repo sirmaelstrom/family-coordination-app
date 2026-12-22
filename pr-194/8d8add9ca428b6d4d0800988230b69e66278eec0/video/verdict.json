@@ -1,0 +1,479 @@
+{
+ "schema": 2,
+ "tool": "pr-video",
+ "mode": "pr",
+ "verdict": "PASS",
+ "failed": [],
+ "checks": [
+  {
+   "name": "narration-wpm",
+   "value": 175.6,
+   "min": 135,
+   "max": 185,
+   "unit": "words/min",
+   "pass": true,
+   "why": "144 words in 49.2 s of speech"
+  },
+  {
+   "name": "scene-1-wpm",
+   "value": 159.4,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-2-wpm",
+   "value": 164.7,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-3-wpm",
+   "value": 174.6,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-4-wpm",
+   "value": 174.3,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-5-wpm",
+   "value": 187.7,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-6-wpm",
+   "value": 172.8,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-7-wpm",
+   "value": 197.5,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-8-wpm",
+   "value": 179.5,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "dead-air",
+   "value": 1.04,
+   "min": 0,
+   "max": 2,
+   "unit": "s",
+   "pass": true,
+   "why": "longest still, silent stretch 54.13-55.17 s"
+  },
+  {
+   "name": "scene-1-length",
+   "value": 6,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-2-length",
+   "value": 8.3,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-3-length",
+   "value": 6.2,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-4-length",
+   "value": 10.33,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-5-length",
+   "value": 6.13,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-6-length",
+   "value": 6.6,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-7-length",
+   "value": 6.2,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-8-length",
+   "value": 7.97,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "total-length",
+   "value": 55.17,
+   "min": 0,
+   "max": 150,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "music-below-voice",
+   "value": 22.2,
+   "min": 15,
+   "max": 30,
+   "unit": "dB",
+   "pass": true,
+   "why": "voice -15 LUFS, music under it -37.2 LUFS"
+  },
+  {
+   "name": "preview-length",
+   "value": 16.01,
+   "min": 15.2,
+   "max": 17,
+   "unit": "s",
+   "pass": true,
+   "why": "the preview GIF plays the whole video, sped up"
+  }
+ ],
+ "notes": [
+  "scene 2 holds its clip's last frame for 6.2 of 8.3 s: use an image scene for a settled screen, or a shorter line",
+  "scene 4 holds its clip's last frame for 8.5 of 10.3 s: use an image scene for a settled screen, or a shorter line",
+  "scene 6 holds its clip's last frame for 4.6 of 6.6 s: use an image scene for a settled screen, or a shorter line",
+  "scene 7 holds its clip's last frame for 4.1 of 6.2 s: use an image scene for a settled screen, or a shorter line"
+ ],
+ "storyboard": {
+  "file": "storyboard.json",
+  "sha256": "6a962b9ee38e84d397bc21090b13cceb884156ea149a009d2755145f5a0d14c5",
+  "title": "Keep a check-off on weak signal"
+ },
+ "platform": "linux-x64",
+ "tools": {
+  "ffmpeg": "7.0.2",
+  "kokoro": "Kokoro-82M q8 (kokoro-js 1.2.1)",
+  "resvg": "@resvg/resvg-js 2.6.2",
+  "voice": "af_heart",
+  "fonts": "Inter 4.1 + JetBrains Mono 2.304"
+ },
+ "pacing": {
+  "wpm": {
+   "min": 135,
+   "max": 185,
+   "target": 160
+  },
+  "sceneWpmSlack": 20,
+  "maxDeadAirS": 2,
+  "sceneS": {
+   "min": 3,
+   "max": 25
+  },
+  "totalMaxS": 150,
+  "musicBelowVoiceDb": {
+   "min": 15,
+   "max": 30,
+   "target": 22
+  },
+  "voiceLufs": -15,
+  "xfadeS": 0.367,
+  "leadFirstS": 0.28,
+  "leadNextS": 0.57,
+  "tailS": 0.46,
+  "endTailS": 1.05,
+  "idleKeepS": 0.8,
+  "maxSpeed": 2.5,
+  "speechThresholdDb": -35,
+  "minPauseS": 0.25,
+  "kokoroSpeed": {
+   "min": 0.8,
+   "max": 1.12
+  }
+ },
+ "narration": {
+  "voice": "af_heart",
+  "speed": 0.96,
+  "firstWpm": 209
+ },
+ "music": {
+  "track": "clean-lofi",
+  "trackLufs": -14.9,
+  "baseGainDb": -22.1
+ },
+ "audio": {
+  "voiceLufs": -15,
+  "musicUnderLufs": -37.2,
+  "mix": {
+   "lufs": -15,
+   "truePeakDb": -0.9
+  }
+ },
+ "totalS": 55.17,
+ "deadAir": [
+  {
+   "from": 54.1305,
+   "to": 55.167,
+   "seconds": 1.04
+  },
+  {
+   "from": 24.331271,
+   "to": 25.057937,
+   "seconds": 0.73
+  },
+  {
+   "from": 10.059271,
+   "to": 10.746437,
+   "seconds": 0.69
+  }
+ ],
+ "visualEvents": 27,
+ "scenes": [
+  {
+   "index": 0,
+   "kind": "card",
+   "start": 0,
+   "seconds": 6,
+   "words": 14,
+   "speechS": 5.27,
+   "speed": 0.8,
+   "wpm": 159.4,
+   "caption": "",
+   "narration": "On weak signal, ticking something off the shopping list could quietly lose the tick."
+  },
+  {
+   "index": 1,
+   "kind": "clip",
+   "start": 5.63,
+   "seconds": 8.3,
+   "words": 20,
+   "speechS": 7.28,
+   "speed": 0.84,
+   "wpm": 164.7,
+   "caption": "Before: the row fades, and nothing says the tick is not saved",
+   "narration": "Before, Milk is tapped and the first request gets no answer. The row fades a little, and nothing else happens.",
+   "frame": "2cc0f2974d1d670e",
+   "changes": 2,
+   "fit": {
+    "source": {
+     "file": "clips/weak-before.webm",
+     "from": 1.2,
+     "to": 5,
+     "seconds": 3.8
+    },
+    "speed": 1,
+    "hold": 6.233,
+    "seconds": 8.3,
+    "trimmedS": 1.73,
+    "badge": "1.7 s of no change cut"
+   }
+  },
+  {
+   "index": 2,
+   "kind": "image",
+   "start": 13.57,
+   "seconds": 6.2,
+   "words": 15,
+   "speechS": 5.16,
+   "speed": 0.8,
+   "wpm": 174.6,
+   "caption": "Before: the list opened again, and Milk is not ticked",
+   "narration": "When the list is opened again, Milk is not ticked. The shopper was never told.",
+   "side": "base",
+   "frame": "07512f99d840300e"
+  },
+  {
+   "index": 3,
+   "kind": "clip",
+   "start": 19.4,
+   "seconds": 10.33,
+   "words": 27,
+   "speechS": 9.29,
+   "speed": 0.8,
+   "wpm": 174.3,
+   "caption": "After: the row says Not saved yet while it waits",
+   "narration": "Now, after a second and a half, the row says not saved yet. After six seconds the app gives up on that request and sends it again.",
+   "frame": "9fa3daf7b0055509",
+   "changes": 3,
+   "fit": {
+    "source": {
+     "file": "clips/weak-after.webm",
+     "from": 1.2,
+     "to": 5,
+     "seconds": 3.8
+    },
+    "speed": 1,
+    "hold": 8.5,
+    "seconds": 10.333333333333334,
+    "trimmedS": 1.97,
+    "badge": "2.0 s of no change cut"
+   }
+  },
+  {
+   "index": 4,
+   "kind": "clip",
+   "start": 29.37,
+   "seconds": 6.13,
+   "words": 16,
+   "speechS": 5.12,
+   "speed": 0.8,
+   "wpm": 187.7,
+   "caption": "After: the second try is saved, and the tick stays",
+   "narration": "The second try goes through, and Milk is still ticked when the list is opened again.",
+   "frame": "b743535c1eff5833",
+   "changes": 7,
+   "fit": {
+    "source": {
+     "file": "clips/weak-after.webm",
+     "from": 7,
+     "to": 13.6,
+     "seconds": 6.6
+    },
+    "speed": 1,
+    "hold": 2.033,
+    "seconds": 6.133333333333334,
+    "trimmedS": 2.5,
+    "badge": "2.5 s of no change cut"
+   }
+  },
+  {
+   "index": 5,
+   "kind": "clip",
+   "start": 35.13,
+   "seconds": 6.6,
+   "words": 16,
+   "speechS": 5.55,
+   "speed": 0.8,
+   "wpm": 172.8,
+   "caption": "Before: a second tap on the waiting row does nothing",
+   "narration": "If the shopper changed their mind while the row was waiting, a second tap did nothing.",
+   "frame": "cedb30ebd4d23143",
+   "changes": 2,
+   "fit": {
+    "source": {
+     "file": "clips/takeback-before.webm",
+     "from": 3.6,
+     "to": 8,
+     "seconds": 4.4
+    },
+    "speed": 1,
+    "hold": 4.567,
+    "seconds": 6.6,
+    "trimmedS": 2.37,
+    "badge": "2.4 s of no change cut"
+   }
+  },
+  {
+   "index": 6,
+   "kind": "clip",
+   "start": 41.37,
+   "seconds": 6.2,
+   "words": 17,
+   "speechS": 5.17,
+   "speed": 0.8,
+   "wpm": 197.5,
+   "caption": "After: tapping a row that says Not saved yet takes the tick back",
+   "narration": "Now a tap on a row that says not saved yet takes the tick back straight away.",
+   "frame": "c91797aef7d11da3",
+   "changes": 3,
+   "fit": {
+    "source": {
+     "file": "clips/takeback-after.webm",
+     "from": 3.6,
+     "to": 8,
+     "seconds": 4.4
+    },
+    "speed": 1,
+    "hold": 4.133,
+    "seconds": 6.2,
+    "trimmedS": 2.33,
+    "badge": "2.3 s of no change cut"
+   }
+  },
+  {
+   "index": 7,
+   "kind": "compare",
+   "start": 47.2,
+   "seconds": 7.97,
+   "words": 19,
+   "speechS": 6.35,
+   "speed": 0.8,
+   "wpm": 179.5,
+   "caption": "",
+   "narration": "On a phone, the label sits where the edit and delete buttons are, so nothing on the list moves.",
+   "frame": "557dbfa734bdcf72",
+   "changes": 1
+  }
+ ],
+ "visual": {
+  "shows": true,
+  "why": "6 motion/compare scene(s) with visible change",
+  "motion": 6,
+  "stills": 1,
+  "distinct": 1
+ },
+ "files": {
+  "video": "video.mp4",
+  "preview": "preview.gif",
+  "transcript": "transcript.md",
+  "contact": "contact.png"
+ },
+ "bytes": {
+  "video": 2764036,
+  "preview": 346534
+ },
+ "preview": {
+  "width": 480,
+  "fps": 8,
+  "speed": 3.45,
+  "bytes": 346534,
+  "seconds": 16.01,
+  "wantSeconds": 16
+ },
+ "at": "2026-12-22T23:34:04.121Z",
+ "sha256": {
+  "video.mp4": "6685e36b5eb9a970a99c4e2dd5b999a79952f1763cb0e22e081a1dc9aba8a5e8",
+  "preview.gif": "1f55eef1ef9b23fef336a089641034ea21c38c3f3fc7895017f0006cf13bf124",
+  "contact.png": "e1cfd59563fc9bb905350e60c16a432383a76edf3f3b29ff4856fb630b67ca68",
+  "transcript.md": "e4e1e07d6026d0e0529ecec205f6782ddec2f1017edff1f97253449e7b46c637"
+ }
+}
