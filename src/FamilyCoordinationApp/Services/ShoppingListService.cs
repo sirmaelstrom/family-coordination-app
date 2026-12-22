@@ -217,7 +217,7 @@ public class ShoppingListService(
             item.ItemId, item.ShoppingListId, item.HouseholdId);
     }
 
-    public async Task DeleteItemAsync(int householdId, int shoppingListId, int itemId, CancellationToken cancellationToken = default)
+    public async Task DeleteItemAsync(int householdId, int shoppingListId, int itemId, uint clientVersion, CancellationToken cancellationToken = default)
     {
         await using var context = await dbFactory.CreateDbContextAsync(cancellationToken);
 
@@ -231,8 +231,9 @@ public class ShoppingListService(
             throw new NotFoundException("Item not found.", $"Item {itemId} not found in ShoppingList {shoppingListId} for household {householdId}");
         }
 
+        // The DELETE carries the token the member confirmed (quest 447a93b6): a stale or missing one answers 409.
         context.ShoppingListItems.Remove(item);
-        await context.SaveChangesAsync(cancellationToken);
+        await context.SaveWithConcurrencyAsync(item, clientVersion, cancellationToken);
 
         logger.LogInformation("Deleted item {ItemId} from ShoppingList {ShoppingListId} for household {HouseholdId}",
             itemId, shoppingListId, householdId);
@@ -317,15 +318,27 @@ public class ShoppingListService(
             shoppingListId, householdId);
     }
 
-    public async Task<int> ClearCheckedItemsAsync(int householdId, int shoppingListId, CancellationToken cancellationToken = default)
+    public async Task<int> ClearCheckedItemsAsync(int householdId, int shoppingListId, CancellationToken cancellationToken = default,
+        IReadOnlyCollection<(int ItemId, uint Version)>? confirmed = null)
     {
         await using var context = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-        var checkedItems = await context.ShoppingListItems
-            .Where(i =>
-                i.ShoppingListId == shoppingListId &&
-                i.IsChecked)
-            .ToListAsync(cancellationToken);
+        var query = context.ShoppingListItems.Where(i => i.ShoppingListId == shoppingListId && i.IsChecked);
+        List<ShoppingListItem> checkedItems;
+        if (confirmed is null)
+        {
+            checkedItems = await query.ToListAsync(cancellationToken);
+        }
+        else
+        {
+            // Only rows the caller confirmed, still checked at the version it saw. A row changed between this read and
+            // the save fails its xmin-guarded DELETE, which the shared concurrency mapping answers as 409.
+            var versions = confirmed.GroupBy(c => c.ItemId).ToDictionary(g => g.Key, g => g.Last().Version);
+            var ids = versions.Keys.ToList();
+            checkedItems = (await query.Where(i => ids.Contains(i.ItemId)).ToListAsync(cancellationToken))
+                .Where(i => versions[i.ItemId] == i.Version)
+                .ToList();
+        }
 
         var count = checkedItems.Count;
 

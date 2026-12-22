@@ -229,8 +229,9 @@ describe('ShoppingListState on one Resource (41337b6f slice 8)', () => {
     expect(sl.list?.id).toBe(1);
 
     vi.mocked(deleteItem).mockResolvedValueOnce(undefined);
-    await sl.deleteItem(sl.list!.items[0]); // the shown item 1 — of list 1
-    expect(deleteItem).toHaveBeenCalledWith(1, 1);
+    const shown = sl.list!.items[0]; // the shown item 1 — of list 1
+    await sl.deleteItem(shown);
+    expect(deleteItem).toHaveBeenCalledWith(1, 1, shown.version);
     pending.resolve(listDto(2));
     await switching;
     await sl.settled();

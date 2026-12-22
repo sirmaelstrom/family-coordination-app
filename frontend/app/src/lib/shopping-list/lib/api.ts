@@ -76,8 +76,9 @@ export async function addItem(
   return apiSend<ShoppingListItemDto>(`${BASE}/${listId}/items`, 'POST', body);
 }
 
-export async function deleteItem(listId: number, itemId: number): Promise<void> {
-  await apiSend<void>(`${BASE}/${listId}/items/${itemId}`, 'DELETE');
+/** `version` is the token the member confirmed; a stale one answers 409 (quest 447a93b6). */
+export async function deleteItem(listId: number, itemId: number, version: number): Promise<void> {
+  await apiSend<void>(`${BASE}/${listId}/items/${itemId}?version=${version}`, 'DELETE');
 }
 
 export async function updateSortOrders(
@@ -137,8 +138,15 @@ export async function renameList(
   return apiSend(`${BASE}/${listId}/actions/rename`, 'POST', { name });
 }
 
-export async function clearChecked(listId: number): Promise<{ removed: number }> {
-  return apiSend(`${BASE}/${listId}/actions/clear-checked`, 'POST');
+/** The checked rows on one list as the Clear Checked confirmation showed them. */
+export interface ClearCheckedSnapshot {
+  listId: number;
+  items: { itemId: number; version: number }[];
+}
+
+/** Removes only the snapshot's rows that are still checked at the version shown; anything changed since is kept. */
+export async function clearChecked(listId: number, items: ClearCheckedSnapshot['items']): Promise<{ removed: number }> {
+  return apiSend(`${BASE}/${listId}/actions/clear-checked`, 'POST', { items });
 }
 
 export const STANDARD_CATEGORIES = [

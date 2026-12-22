@@ -40,6 +40,8 @@ import {
   updateSortOrders,
   type SortOrderUpdate,
 } from './api';
+import type { ClearCheckedSnapshot } from './api';
+import { clearedNotice } from './clearChecked.ts';
 import { adoptItem, adoptReorderVersions } from './itemSync';
 import {
   Resource,
@@ -60,6 +62,18 @@ interface LoadedList {
 const ITEM_CHANGED = 'That item changed — the list was refreshed.';
 const ITEM_GONE = "That item couldn't be updated — the list was refreshed.";
 const LIST_CHANGED = 'That list changed — refreshed.';
+
+/** What an Undo of a check did: a write's outcome, or why it wrote nothing. */
+export type UndoOutcome = MutationOutcome | 'switching' | 'other-list' | 'gone' | 'unchecked';
+
+/** The notice for an Undo that wrote nothing — each states only what this tab shows, never the server's state. */
+const UNDO_NOTICES = {
+  switching: (name: string) => `Didn't undo ${name} while lists are switching — uncheck it yourself if needed.`,
+  'other-list': (name: string) => `Didn't undo ${name} — it was checked on another list.`,
+  gone: (name: string) => `Didn't undo ${name} — it isn't on this list anymore.`,
+  unchecked: (name: string) => `${name} is already unchecked.`,
+  skipped: (name: string) => `Didn't undo ${name} — it's still saving. Uncheck it in a moment.`,
+} satisfies Partial<Record<UndoOutcome, (name: string) => string>>;
 
 export class ShoppingListState {
   currentListId = $state<number | null>(null);
@@ -267,6 +281,30 @@ export class ShoppingListState {
     });
   }
 
+  /**
+   * The Undo of a check made while `listId` was on screen. Item ids are per list, so it writes only while that
+   * list is both shown and selected (a switch in flight, or a failed one, shows one list and selects another),
+   * and it resolves the row at undo time (a poll or a reorder may have replaced the object and its token). When
+   * it writes nothing it says why, from what this tab shows: the shopper pressed Undo and must not be left
+   * believing it worked.
+   */
+  async undoCheck(ref: { listId: number | null; id: number; name: string }): Promise<UndoOutcome> {
+    const { listId, id, name } = ref;
+    let outcome: UndoOutcome;
+    if (this.list?.id !== this.currentListId) outcome = 'switching';
+    else if (listId == null || this.list?.id !== listId) outcome = 'other-list';
+    else {
+      const current = this.list.items.find((i) => i.id === id);
+      if (!current) outcome = 'gone';
+      else if (!current.isChecked) outcome = 'unchecked';
+      else outcome = await this.setChecked(current, false);
+    }
+    // conflict / rejected / failed already raised their own notice (setChecked's messages).
+    const notice = UNDO_NOTICES[outcome as keyof typeof UNDO_NOTICES];
+    if (notice) showToast({ message: notice(name), kind: 'info' });
+    return outcome;
+  }
+
   async setQuantity(item: ShoppingListItemDto, delta: number): Promise<void> {
     const listId = this.#shownListId();
     if (!this.list || listId == null || item.quantity == null || this.#isPending(item.id)) return;
@@ -343,11 +381,11 @@ export class ShoppingListState {
     if (listId == null || !this.list || this.#isPending(item.id)) return;
     await this.#mutate({
       key: item.id,
-      call: () => deleteItem(listId, item.id),
+      call: () => deleteItem(listId, item.id, item.version),
       commit: () => {
         if (this.list?.id === listId) this.list.items = this.list.items.filter((i) => i.id !== item.id);
       },
-      messages: { conflict: LIST_CHANGED, rejected: ITEM_GONE, failed: "Couldn't delete that item right now." },
+      messages: { conflict: ITEM_CHANGED, rejected: ITEM_GONE, failed: "Couldn't delete that item right now." },
     });
   }
 
@@ -469,12 +507,17 @@ export class ShoppingListState {
     });
   }
 
-  async clearChecked(): Promise<void> {
+  /** Clears the rows the confirmation showed, and only on the list it was opened for. */
+  async clearChecked(snapshot: ClearCheckedSnapshot): Promise<void> {
     const listId = this.#shownListId();
     if (listId == null) return;
+    if (listId !== snapshot.listId) {
+      showToast({ message: 'The list changed, so nothing was cleared', kind: 'info' });
+      return;
+    }
     await this.#surface(async () => {
-      const { removed } = await this.#listWrite(() => clearChecked(listId));
-      showToast({ message: `Cleared ${removed} checked items`, kind: 'success' });
+      const { removed } = await this.#listWrite(() => clearChecked(listId, snapshot.items));
+      showToast({ message: clearedNotice(removed), kind: 'success' });
     });
   }
 

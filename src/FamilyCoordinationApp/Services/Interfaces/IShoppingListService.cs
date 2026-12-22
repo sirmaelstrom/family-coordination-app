@@ -19,10 +19,13 @@ public interface IShoppingListService
     /// <summary>Reorder; writes only the rows whose order or category changed, and returns every listed item's
     /// version after the save.</summary>
     Task<IReadOnlyList<(int ItemId, uint VersionBefore, uint Version)>> UpdateItemSortOrdersAsync(int householdId, int shoppingListId, List<(int ItemId, int SortOrder, string? Category)> updates, CancellationToken cancellationToken = default);
-    Task DeleteItemAsync(int householdId, int shoppingListId, int itemId, CancellationToken cancellationToken = default);
+    Task DeleteItemAsync(int householdId, int shoppingListId, int itemId, uint clientVersion, CancellationToken cancellationToken = default);
     Task<ShoppingList> ToggleFavoriteAsync(int householdId, int shoppingListId, CancellationToken cancellationToken = default);
     Task ArchiveShoppingListAsync(int householdId, int shoppingListId, CancellationToken cancellationToken = default);
-    Task<int> ClearCheckedItemsAsync(int householdId, int shoppingListId, CancellationToken cancellationToken = default);
+    /// <summary>Removes checked items. With <paramref name="confirmed"/>, removes only those rows, and only while each is still
+    /// checked at the version the caller confirmed; a row checked, unchecked or edited since is kept.</summary>
+    Task<int> ClearCheckedItemsAsync(int householdId, int shoppingListId, CancellationToken cancellationToken = default,
+        IReadOnlyCollection<(int ItemId, uint Version)>? confirmed = null);
 
     // The past-lists trio, wired at GET /archived, POST /{id}/actions/restore and DELETE /{id}
     // (delete is server-enforced archived-only). Suggestions reads the household's whole item

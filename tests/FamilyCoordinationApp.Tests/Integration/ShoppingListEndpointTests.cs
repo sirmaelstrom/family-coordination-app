@@ -276,6 +276,165 @@ public sealed class ShoppingListEndpointTests(PostgresContainerFixture postgres)
         after.quantity.Should().NotBe(4m);
     }
 
+    /// <summary>
+    /// Quest 447a93b6: Alice opens Delete on Milk, Amy (same household) changes it before Alice confirms. Alice's
+    /// confirmation carries the token she saw, so it answers 409 and Amy's edit survives. A fresh token deletes; a
+    /// missing token is 409; an already-deleted row stays 404. Red on the base tree (the stale delete answered 204).
+    /// </summary>
+    [Fact]
+    public async Task DeletingAnItem_WithAStaleVersion_Is409_AndKeepsTheOtherMembersEdit()
+    {
+        var alice = ClientA;
+        var amy = _factory.CreateClientAs(ChoresWebAppFactory.UserA2Email);
+        var list = await CreateListAsync(alice, "Delete race");
+        var milk = await AddItemAsync(alice, list.id, "Milk");
+        var seenByAlice = (await GetListAsync(alice, list.id)).items.Single(i => i.id == milk.id);
+
+        (await amy.PatchAsync($"/api/shopping-lists/{list.id}/items/{milk.id}",
+            JsonContent.Create(new { quantity = 3m, version = seenByAlice.version }, options: Json)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await AssertJsonError(await alice.DeleteAsync(
+            $"/api/shopping-lists/{list.id}/items/{milk.id}?version={seenByAlice.version}"), HttpStatusCode.Conflict);
+        await AssertJsonError(await alice.DeleteAsync(
+            $"/api/shopping-lists/{list.id}/items/{milk.id}"), HttpStatusCode.Conflict);
+
+        var kept = (await GetListAsync(alice, list.id)).items.Single(i => i.id == milk.id);
+        kept.quantity.Should().Be(3m, "Amy's edit must survive Alice's stale confirmation");
+
+        (await alice.DeleteAsync($"/api/shopping-lists/{list.id}/items/{milk.id}?version={kept.version}"))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent, "a confirmation of the current row deletes it");
+        (await GetListAsync(alice, list.id)).items.Should().NotContain(i => i.id == milk.id);
+
+        await AssertJsonError(await amy.DeleteAsync(
+            $"/api/shopping-lists/{list.id}/items/{milk.id}?version={kept.version}"), HttpStatusCode.NotFound);
+    }
+
+    // ── Clear Checked while another member checks (quest 9a619a5f) ──
+
+    private async Task<Item> PatchAsync(HttpClient client, int listId, Item item, object body)
+    {
+        var resp = await client.PatchAsync($"/api/shopping-lists/{listId}/items/{item.id}", JsonContent.Create(body, options: Json));
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await resp.Content.ReadFromJsonAsync<Item>(Json))!;
+    }
+
+    private HttpClient ClientA2 => _factory.CreateClientAs(ChoresWebAppFactory.UserA2Email);
+
+    private Task<Item> CheckAsync(HttpClient client, int listId, Item item, bool isChecked = true) =>
+        PatchAsync(client, listId, item, new { isChecked, version = item.version });
+
+    /// <summary>The legacy no-body call: clears every row checked when it runs.</summary>
+    private async Task<int> ClearAsync(HttpClient client, int listId)
+    {
+        var resp = await client.PostAsync($"/api/shopping-lists/{listId}/actions/clear-checked", null);
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await resp.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("removed").GetInt32();
+    }
+
+    private async Task<int> ClearSnapshotAsync(HttpClient client, int listId, params Item[] confirmed)
+    {
+        var resp = await client.PostAsJsonAsync($"/api/shopping-lists/{listId}/actions/clear-checked",
+            new { items = confirmed.Select(i => new { itemId = i.id, i.version }) }, Json);
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        return (await resp.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("removed").GetInt32();
+    }
+
+    private async Task<HttpStatusCode> UndoAsync(HttpClient client, int listId, Item item) =>
+        (await client.PatchAsync($"/api/shopping-lists/{listId}/items/{item.id}",
+            JsonContent.Create(new { isChecked = false, version = item.version }, options: Json))).StatusCode;
+
+    [Fact]
+    public async Task ClearChecked_NoBody_RemovesARowCheckedDuringTheConfirmation_SoItsUndoIs404()
+    {
+        var list = await CreateListAsync(ClientA, "Clear race baseline");
+        await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "milk"));
+        var late = await AddItemAsync(ClientA, list.id, "eggs");
+
+        // A's dialog is open with only milk checked; B (same household, second session) checks eggs.
+        var lateChecked = await CheckAsync(ClientA2, list.id, late);
+
+        (await ClearAsync(ClientA, list.id)).Should().Be(2, "the legacy call clears whatever is checked when it runs");
+        (await GetListAsync(ClientA, list.id)).items.Should().NotContain(i => i.id == lateChecked.id);
+        (await UndoAsync(ClientA2, list.id, lateChecked)).Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ClearChecked_WithConfirmedRows_KeepsARowCheckedDuringTheConfirmation_AndItsUndoWorks()
+    {
+        var list = await CreateListAsync(ClientA, "Clear race proposed");
+        var seen = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "milk"));
+        var late = await AddItemAsync(ClientA, list.id, "eggs");
+
+        var lateChecked = await CheckAsync(ClientA2, list.id, late);
+
+        (await ClearSnapshotAsync(ClientA, list.id, seen)).Should().Be(1);
+        var items = (await GetListAsync(ClientA, list.id)).items;
+        items.Should().NotContain(i => i.id == seen.id);
+        items.Single(i => i.id == lateChecked.id).isChecked.Should().BeTrue();
+        (await UndoAsync(ClientA2, list.id, lateChecked)).Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ClearChecked_WithConfirmedRows_NormalClear_RemovesEveryConfirmedRow()
+    {
+        var list = await CreateListAsync(ClientA, "Clear normal");
+        var a = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "rice"));
+        var b = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "beans"));
+        var open = await AddItemAsync(ClientA, list.id, "salt");
+
+        (await ClearSnapshotAsync(ClientA, list.id, a, b)).Should().Be(2);
+        (await GetListAsync(ClientA, list.id)).items.Select(i => i.id).Should().Equal(open.id);
+    }
+
+    [Fact]
+    public async Task ClearChecked_WithConfirmedRows_KeepsARowEditedOrUncheckedSinceConfirmation()
+    {
+        var list = await CreateListAsync(ClientA, "Clear changed rows");
+        var edited = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "flour"));
+        var unchecked_ = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "sugar"));
+        var stable = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "yeast"));
+
+        // After A confirmed, B raises flour's quantity (still checked) and unchecks sugar.
+        await PatchAsync(ClientA2, list.id, edited, new { quantity = 3m, version = edited.version });
+        await CheckAsync(ClientA2, list.id, unchecked_, isChecked: false);
+
+        (await ClearSnapshotAsync(ClientA, list.id, edited, unchecked_, stable)).Should().Be(1);
+        var items = (await GetListAsync(ClientA, list.id)).items;
+        items.Single(i => i.id == edited.id).quantity.Should().Be(3m);
+        items.Single(i => i.id == unchecked_.id).isChecked.Should().BeFalse();
+        items.Should().NotContain(i => i.id == stable.id);
+    }
+
+    [Fact]
+    public async Task ClearChecked_NoBody_KeepsARowUncheckedButRemovesARowEditedWhileChecked()
+    {
+        var list = await CreateListAsync(ClientA, "Clear changed rows baseline");
+        var edited = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "flour"));
+        var unchecked_ = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "sugar"));
+
+        await PatchAsync(ClientA2, list.id, edited, new { quantity = 3m, version = edited.version });
+        await CheckAsync(ClientA2, list.id, unchecked_, isChecked: false);
+
+        (await ClearAsync(ClientA, list.id)).Should().Be(1);
+        var items = (await GetListAsync(ClientA, list.id)).items;
+        items.Should().NotContain(i => i.id == edited.id, "the legacy call deletes an edit it never saw");
+        items.Single(i => i.id == unchecked_.id).isChecked.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ClearChecked_EmptySnapshot_ClearsNothing_AndABodyWithoutItemsIs400()
+    {
+        var list = await CreateListAsync(ClientA, "Clear empty and malformed");
+        var item = await CheckAsync(ClientA, list.id, await AddItemAsync(ClientA, list.id, "oats"));
+
+        (await ClearSnapshotAsync(ClientA, list.id)).Should().Be(0, "an empty snapshot confirms no rows");
+        await AssertJsonError(await ClientA.PostAsJsonAsync(
+            $"/api/shopping-lists/{list.id}/actions/clear-checked", new { }, Json), HttpStatusCode.BadRequest);
+
+        (await GetListAsync(ClientA, list.id)).items.Single(i => i.id == item.id).isChecked.Should().BeTrue();
+    }
+
     // ── Generate commits the list with its items (quest b942b943) ──
 
     [Fact]
