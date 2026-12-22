@@ -1,0 +1,371 @@
+{
+ "schema": 2,
+ "tool": "pr-video",
+ "mode": "pr",
+ "verdict": "PASS",
+ "failed": [],
+ "checks": [
+  {
+   "name": "narration-wpm",
+   "value": 163.1,
+   "min": 135,
+   "max": 185,
+   "unit": "words/min",
+   "pass": true,
+   "why": "120 words in 44.1 s of speech"
+  },
+  {
+   "name": "scene-1-wpm",
+   "value": 164.2,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-2-wpm",
+   "value": 158.3,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-3-wpm",
+   "value": 163.6,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-4-wpm",
+   "value": 164.3,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-5-wpm",
+   "value": 167.5,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "dead-air",
+   "value": 1.03,
+   "min": 0,
+   "max": 2,
+   "unit": "s",
+   "pass": true,
+   "why": "longest still, silent stretch 47.10-48.13 s"
+  },
+  {
+   "name": "scene-1-length",
+   "value": 6.97,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-2-length",
+   "value": 12.4,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-3-length",
+   "value": 11.3,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-4-length",
+   "value": 9.43,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-5-length",
+   "value": 9.5,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "total-length",
+   "value": 48.13,
+   "min": 0,
+   "max": 150,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "music-below-voice",
+   "value": 22.1,
+   "min": 15,
+   "max": 30,
+   "unit": "dB",
+   "pass": true,
+   "why": "voice -15 LUFS, music under it -37.1 LUFS"
+  },
+  {
+   "name": "preview-length",
+   "value": 16.01,
+   "min": 15.2,
+   "max": 17,
+   "unit": "s",
+   "pass": true,
+   "why": "the preview GIF plays the whole video, sped up"
+  }
+ ],
+ "notes": [],
+ "storyboard": {
+  "file": "storyboard.json",
+  "sha256": "9002d62e68e75adce9a260f03445e8bb057814d03f77756cec1fbf92bd379c8d",
+  "title": "A retried add no longer puts the item on the list twice"
+ },
+ "platform": "win32-x64",
+ "tools": {
+  "ffmpeg": "8.1.2",
+  "kokoro": "Kokoro-82M q8 (kokoro-js 1.2.1)",
+  "resvg": "@resvg/resvg-js 2.6.2",
+  "voice": "af_heart",
+  "fonts": "Inter 4.1 + JetBrains Mono 2.304"
+ },
+ "pacing": {
+  "wpm": {
+   "min": 135,
+   "max": 185,
+   "target": 160
+  },
+  "sceneWpmSlack": 20,
+  "maxDeadAirS": 2,
+  "sceneS": {
+   "min": 3,
+   "max": 25
+  },
+  "totalMaxS": 150,
+  "musicBelowVoiceDb": {
+   "min": 15,
+   "max": 30,
+   "target": 22
+  },
+  "voiceLufs": -15,
+  "xfadeS": 0.367,
+  "leadFirstS": 0.28,
+  "leadNextS": 0.57,
+  "tailS": 0.46,
+  "endTailS": 1.05,
+  "idleKeepS": 0.8,
+  "maxSpeed": 2.5,
+  "speechThresholdDb": -35,
+  "minPauseS": 0.25,
+  "kokoroSpeed": {
+   "min": 0.8,
+   "max": 1.12
+  }
+ },
+ "narration": {
+  "voice": "af_heart",
+  "speed": 0.96,
+  "firstWpm": 188.6
+ },
+ "music": {
+  "track": "clean-lofi",
+  "trackLufs": -14.8,
+  "baseGainDb": -22.2
+ },
+ "audio": {
+  "voiceLufs": -15,
+  "musicUnderLufs": -37.1,
+  "mix": {
+   "lufs": -15.1,
+   "truePeakDb": -0.7
+  }
+ },
+ "totalS": 48.13,
+ "deadAir": [
+  {
+   "from": 47.102479,
+   "to": 48.133,
+   "seconds": 1.03
+  },
+  {
+   "from": 13.555562,
+   "to": 14.349646,
+   "seconds": 0.79
+  },
+  {
+   "from": 35.936396,
+   "to": 36.654229,
+   "seconds": 0.72
+  }
+ ],
+ "visualEvents": 47,
+ "scenes": [
+  {
+   "index": 0,
+   "kind": "card",
+   "start": 0,
+   "seconds": 6.97,
+   "words": 17,
+   "speechS": 6.21,
+   "speed": 0.8,
+   "wpm": 164.2,
+   "caption": "",
+   "narration": "When the connection drops just after an item saves, tapping Add again should not add it twice."
+  },
+  {
+   "index": 1,
+   "kind": "clip",
+   "start": 6.6,
+   "seconds": 12.4,
+   "words": 30,
+   "speechS": 11.37,
+   "speed": 0.8,
+   "wpm": 158.3,
+   "caption": "The first add was saved, but the app says it failed",
+   "narration": "Before: the server saves Milk, but the answer never arrives, so the app says it couldn't add it. I tap Add again, reopen the list, and Milk is there twice.",
+   "frame": "8ed5badeefab7c2c",
+   "changes": 13,
+   "fit": {
+    "source": {
+     "file": "clips/retry-before.webm",
+     "from": 1,
+     "to": null,
+     "seconds": 10.03
+    },
+    "speed": 1,
+    "hold": 5.133,
+    "seconds": 12.4,
+    "trimmedS": 2.77,
+    "badge": "2.8 s of no change cut"
+   }
+  },
+  {
+   "index": 2,
+   "kind": "clip",
+   "start": 18.63,
+   "seconds": 11.3,
+   "words": 28,
+   "speechS": 10.27,
+   "speed": 0.88,
+   "wpm": 163.6,
+   "caption": "The saved Milk appears behind the box, and the retry finds it",
+   "narration": "Now, the saved Milk already shows behind the box. Tapping Add again is recognized as the same add, so there is still only one after reopening the list.",
+   "frame": "a25018f8616c806d",
+   "changes": 11,
+   "fit": {
+    "source": {
+     "file": "clips/retry-after.webm",
+     "from": 1,
+     "to": null,
+     "seconds": 9.33
+    },
+    "speed": 1,
+    "hold": 5.067,
+    "seconds": 11.3,
+    "trimmedS": 3.1,
+    "badge": "3.1 s of no change cut"
+   }
+  },
+  {
+   "index": 3,
+   "kind": "clip",
+   "start": 29.57,
+   "seconds": 9.43,
+   "words": 23,
+   "speechS": 8.4,
+   "speed": 0.82,
+   "wpm": 164.3,
+   "caption": "Someone else removes Milk before the second tap",
+   "narration": "Before: the same dropped answer, but someone else removes Milk before I tap Add again. The retry puts it back on the list.",
+   "frame": "6ee0c078ce3d0444",
+   "changes": 12,
+   "fit": {
+    "source": {
+     "file": "clips/removed-before.webm",
+     "from": 0.9,
+     "to": null,
+     "seconds": 8.8
+    },
+    "speed": 1,
+    "hold": 3.334,
+    "seconds": 9.433333333333334,
+    "trimmedS": 2.7,
+    "badge": "2.7 s of no change cut"
+   }
+  },
+  {
+   "index": 4,
+   "kind": "clip",
+   "start": 38.63,
+   "seconds": 9.5,
+   "words": 22,
+   "speechS": 7.88,
+   "speed": 0.8,
+   "wpm": 167.5,
+   "caption": "Milk stays removed, and the app explains",
+   "narration": "Now, Milk stays off the list. The app says it was already added, has since been removed, and was not added again.",
+   "frame": "c417bfe31dc891e2",
+   "changes": 12,
+   "fit": {
+    "source": {
+     "file": "clips/removed-after.webm",
+     "from": 0.9,
+     "to": 9,
+     "seconds": 8.1
+    },
+    "speed": 1,
+    "hold": 3.634,
+    "seconds": 9.5,
+    "trimmedS": 2.23,
+    "badge": "2.2 s of no change cut"
+   }
+  }
+ ],
+ "visual": {
+  "shows": true,
+  "why": "4 motion/compare scene(s) with visible change",
+  "motion": 4,
+  "stills": 0,
+  "distinct": 0
+ },
+ "files": {
+  "video": "video.mp4",
+  "preview": "preview.gif",
+  "transcript": "transcript.md",
+  "contact": "contact.png"
+ },
+ "bytes": {
+  "video": 2945401,
+  "preview": 482857
+ },
+ "preview": {
+  "width": 480,
+  "fps": 8,
+  "speed": 3.01,
+  "bytes": 482857,
+  "seconds": 16.01,
+  "wantSeconds": 16
+ },
+ "at": "2026-12-22T17:17:04.261Z",
+ "sha256": {
+  "video.mp4": "e23a8aa2488731cc121cfa3f87c6a2703be6fd2a608f4c0693df64167ee97fda",
+  "preview.gif": "77ae06ec502a32a81b6212aab070b466ad4c82c68e7eb4256c40d849931531c4",
+  "contact.png": "ab74f0e325cfa9d2cebed4327f4640b3dd9b7c31d4e8778992a4dc260e2bbd32",
+  "transcript.md": "902d1f12bde4179b39b4e6e74a11c42d40327d7f8e6bacad6c28f1bb2a73d23a"
+ }
+}
