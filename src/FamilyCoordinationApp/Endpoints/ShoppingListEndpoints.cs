@@ -91,6 +91,22 @@ public static class ShoppingListEndpoints
 
         // Use the meal plan containing the start date (matches Blazor page behavior).
         var weekStart = mealPlanService.GetWeekStartDate(req.StartDate);
+        // Compared by day number so a start in the last week of DateOnly never adds past MaxValue; once the end is
+        // beyond the week, weekEnd and nextWeek both lie before it and are safe to build.
+        if (req.EndDate.DayNumber - weekStart.DayNumber > 6)
+        {
+            var weekEnd = weekStart.AddDays(6);
+            var nextWeek = weekEnd.AddDays(1);
+            var firstList = req.StartDate == weekEnd
+                ? $"{weekEnd:ddd yyyy-MM-dd}"
+                : $"{req.StartDate:ddd yyyy-MM-dd} to {weekEnd:ddd yyyy-MM-dd}";
+            return Results.BadRequest(new
+            {
+                message = $"A list covers one Monday–Sunday meal-plan week, so meals after {weekEnd:ddd yyyy-MM-dd} would be left out. " +
+                          $"Generate {firstList} first, then a separate list " +
+                          $"for each later Monday–Sunday week, starting {nextWeek:ddd yyyy-MM-dd}.",
+            });
+        }
         var mealPlan = await mealPlanService.GetOrCreateMealPlanAsync(caller.HouseholdId, weekStart, ct);
 
         var listName = string.IsNullOrWhiteSpace(req.Name)
@@ -263,8 +279,14 @@ public static class ShoppingListEndpoints
         return Results.Ok(new { id = updated.ShoppingListId, name = updated.Name });
     }
 
+    /// <summary>Body: the rows the caller saw checked when its confirmation opened ([] clears nothing). A body without items is
+    /// 400. No body at all keeps the legacy "every row checked now" for callers that predate it.</summary>
+    public sealed record ClearCheckedRequest(List<ClearCheckedItem>? Items);
+    public sealed record ClearCheckedItem(int ItemId, uint Version);
+
     private static async Task<IResult> ClearChecked(
         int listId,
+        ClearCheckedRequest? req,
         CallerScope caller,
         IShoppingListService svc,
         IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -274,7 +296,11 @@ public static class ShoppingListEndpoints
         if (archived is null) return Results.NotFound();
         if (archived == true) return ArchivedListConflict;
 
-        var removed = await svc.ClearCheckedItemsAsync(caller.HouseholdId, listId, ct);
+        if (req is not null && (req.Items is null || req.Items.Any(i => i is null)))
+            return Results.BadRequest(new { message = "items is required: the rows confirmed checked, [] for none" });
+
+        var removed = await svc.ClearCheckedItemsAsync(caller.HouseholdId, listId, ct,
+            req?.Items!.Select(i => (i.ItemId, i.Version)).ToList());
         return Results.Ok(new { removed });
     }
 
@@ -401,6 +427,7 @@ public static class ShoppingListEndpoints
     private static async Task<IResult> DeleteItem(
         int listId,
         int itemId,
+        uint? version,
         CallerScope caller,
         IShoppingListService svc,
         IDbContextFactory<ApplicationDbContext> dbFactory,
@@ -410,7 +437,7 @@ public static class ShoppingListEndpoints
         if (archived is null) return Results.NotFound();
         if (archived == true) return ArchivedListConflict;
 
-        await svc.DeleteItemAsync(caller.HouseholdId, listId, itemId, ct);
+        await svc.DeleteItemAsync(caller.HouseholdId, listId, itemId, version ?? ConcurrencySave.MissingToken, ct);
         return Results.NoContent();
     }
 

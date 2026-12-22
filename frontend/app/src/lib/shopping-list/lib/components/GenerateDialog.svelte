@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { crossWeek } from '../weekRange.ts';
   interface Props {
     open: boolean;
     submitting: boolean;
@@ -27,6 +28,7 @@
 
   let startDate = $state('');
   let endDate = $state('');
+  const split = $derived(crossWeek(startDate, endDate));
 
   let dialogEl: HTMLDialogElement | null = $state(null);
 
@@ -48,7 +50,7 @@
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     if (submitting || !startDate || !endDate) return;
-    if (endDate < startDate) return;
+    if (endDate < startDate || split) return;
     await onSubmit({ startDate, endDate });
   }
 </script>
@@ -71,6 +73,15 @@
       </label>
     </div>
 
+    {#if split}
+      <p class="sl-warn" role="alert">
+        {split.message}
+        <button type="button" class="sl-btn-ghost" onclick={() => (endDate = split.firstEnd)}>
+          End on {split.firstEnd}
+        </button>
+      </p>
+    {/if}
+
     <div class="sl-actions">
       <button type="button" class="sl-btn-ghost" onclick={onClose} disabled={submitting}>
         Cancel
@@ -78,7 +89,7 @@
       <button
         type="submit"
         class="sl-btn-primary"
-        disabled={submitting || !startDate || !endDate || endDate < startDate}
+        disabled={submitting || !startDate || !endDate || endDate < startDate || split != null}
       >
         {submitting ? 'Generating…' : 'Generate'}
       </button>
@@ -113,6 +124,11 @@
     margin: 0 0 4px;
     font-size: 1.25rem;
     font-weight: 500;
+  }
+  .sl-warn {
+    margin: 0;
+    color: var(--color-error, var(--color-text));
+    font-size: 0.875rem;
   }
   .sl-hint {
     margin: 0;

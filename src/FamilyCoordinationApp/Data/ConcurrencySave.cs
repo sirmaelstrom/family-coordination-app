@@ -9,7 +9,7 @@ namespace FamilyCoordinationApp.Data;
 /// token is applied, and a <see cref="DbUpdateConcurrencyException"/> becomes <see cref="ConcurrencyConflictException"/>,
 /// which the /api exception branch answers as 409 with a fixed message. No swallowing and no retry: last-write-wins is
 /// the bug.
-/// <para>Not every save of a versioned row goes through here (a soft delete, a shopping item delete or reorder save
+/// <para>Not every save of a versioned row goes through here (a soft delete or reorder save
 /// raw). For those, the branch's own <c>DbUpdateConcurrencyException → 409</c> arm in <c>ApiExceptionResponse</c> is
 /// the backstop: any raw save's lost update answers the same 409 and fixed message.</para>
 /// <para>Every client-token write has one semantic (quest 8cf3c806, operator answer c): a stale or missing token

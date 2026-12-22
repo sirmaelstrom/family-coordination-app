@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { ClearCheckedSnapshot } from './lib/api';
+  import { clearCheckedPrompt } from './lib/clearChecked.ts';
   import { untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import { goto } from '$app/navigation';
@@ -52,6 +54,7 @@
   let confirmDeleteOpen = $state(false);
   let pendingDelete = $state<ShoppingListItemDto | null>(null);
   let confirmClearOpen = $state(false);
+  let clearSnapshot = $state<ClearCheckedSnapshot | null>(null);
   let confirmArchiveOpen = $state(false);
   let confirmRegenerateOpen = $state(false);
 
@@ -133,24 +136,18 @@
 
   async function handleToggle(item: ShoppingListItemDto) {
     const target = !item.isChecked;
+    // The list whose row was tapped is the one ON SCREEN now (setChecked targets it), not the selected one.
+    const listId = sl.list?.id ?? null;
     const outcome = await sl.setChecked(item, target);
     // Only show undo when CHECKING, and only for a check that went through (matches production).
     if (outcome !== 'ok' || !target) return;
     const { id, name } = item;
-    const listId = sl.currentListId;
     showToast({
       message: `Checked ${name}`,
       kind: 'success',
       actionLabel: 'Undo',
       durationMs: 4000,
-      onAction: () => {
-        // Resolve the row at undo time: a poll or a reorder may have replaced the object (and its token). Item
-        // ids are per list, so an undo pressed after switching lists must not touch the other list's item.
-        if (sl.currentListId !== listId) return;
-        const current = sl.list?.items.find((i) => i.id === id);
-        if (!current || !current.isChecked) return;
-        void sl.setChecked(current, false);
-      },
+      onAction: () => void sl.undoCheck({ listId, id, name }),
     });
   }
 
@@ -217,7 +214,7 @@
       case 'rename': renameOpen = true; break;
       case 'generate': generateOpen = true; break;
       case 'regenerate': confirmRegenerateOpen = true; break;
-      case 'clear-checked': confirmClearOpen = true; break;
+      case 'clear-checked': openClearChecked(); break;
       case 'archive': confirmArchiveOpen = true; break;
       // A real navigation (goto), not shallow URL sync — /past is its own route with its own island.
       case 'past-lists': void goto(resolve('/shopping-list/past')); break;
@@ -256,9 +253,23 @@
     }
   }
 
+  /** Snapshot the checked rows the dialog is about: rows checked or changed after it opens are kept. */
+  function openClearChecked() {
+    const listId = sl.currentListId;
+    const list = sl.list;
+    if (listId == null || !list || list.id !== listId) return;
+    clearSnapshot = {
+      listId,
+      items: list.items.filter((i) => i.isChecked).map((i) => ({ itemId: i.id, version: i.version })),
+    };
+    confirmClearOpen = true;
+  }
+
   async function handleConfirmClearChecked() {
     confirmClearOpen = false;
-    await sl.clearChecked();
+    const snapshot = clearSnapshot;
+    clearSnapshot = null;
+    if (snapshot) await sl.clearChecked(snapshot);
   }
 
   async function handleConfirmArchive() {
@@ -421,9 +432,9 @@
 <ConfirmDialog
   open={confirmClearOpen}
   title="Clear Checked Items"
-  message="Remove all checked items from this shopping list?"
+  message={clearCheckedPrompt(clearSnapshot?.items.length ?? 0)}
   confirmLabel="Clear"
-  onCancel={() => (confirmClearOpen = false)}
+  onCancel={() => { confirmClearOpen = false; clearSnapshot = null; }}
   onConfirm={handleConfirmClearChecked}
 />
 
