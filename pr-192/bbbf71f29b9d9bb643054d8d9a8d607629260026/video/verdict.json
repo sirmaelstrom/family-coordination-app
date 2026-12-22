@@ -1,0 +1,545 @@
+{
+ "schema": 2,
+ "tool": "pr-video",
+ "mode": "pr",
+ "verdict": "PASS",
+ "failed": [],
+ "checks": [
+  {
+   "name": "narration-wpm",
+   "value": 164.4,
+   "min": 135,
+   "max": 185,
+   "unit": "words/min",
+   "pass": true,
+   "why": "201 words in 73.3 s of speech"
+  },
+  {
+   "name": "scene-1-wpm",
+   "value": 163.9,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-2-wpm",
+   "value": 162.3,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-3-wpm",
+   "value": 166.2,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-4-wpm",
+   "value": 167.9,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-5-wpm",
+   "value": 168.1,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-6-wpm",
+   "value": 155.2,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-7-wpm",
+   "value": 170.3,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-8-wpm",
+   "value": 162.5,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "scene-9-wpm",
+   "value": 165,
+   "min": 115,
+   "max": 205,
+   "unit": "words/min",
+   "pass": true
+  },
+  {
+   "name": "dead-air",
+   "value": 1.04,
+   "min": 0,
+   "max": 2,
+   "unit": "s",
+   "pass": true,
+   "why": "longest still, silent stretch 78.96-80.00 s"
+  },
+  {
+   "name": "scene-1-length",
+   "value": 6.23,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-2-length",
+   "value": 10.27,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-3-length",
+   "value": 8.6,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-4-length",
+   "value": 10.33,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-5-length",
+   "value": 8.53,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-6-length",
+   "value": 9.53,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-7-length",
+   "value": 7.73,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-8-length",
+   "value": 10.27,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "scene-9-length",
+   "value": 11.43,
+   "min": 3,
+   "max": 25,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "total-length",
+   "value": 80,
+   "min": 0,
+   "max": 150,
+   "unit": "s",
+   "pass": true
+  },
+  {
+   "name": "music-below-voice",
+   "value": 22.1,
+   "min": 15,
+   "max": 30,
+   "unit": "dB",
+   "pass": true,
+   "why": "voice -15 LUFS, music under it -37.1 LUFS"
+  },
+  {
+   "name": "preview-length",
+   "value": 16.01,
+   "min": 15.2,
+   "max": 17,
+   "unit": "s",
+   "pass": true,
+   "why": "the preview GIF plays the whole video, sped up"
+  }
+ ],
+ "notes": [
+  "scene 2 holds its clip's last frame for 5.3 of 10.3 s: use an image scene for a settled screen, or a shorter line"
+ ],
+ "storyboard": {
+  "file": "storyboard.json",
+  "sha256": "2f33eff9c49cf567b5b737373dc1e55172152943997c43f92792a65f6f1a0ca3",
+  "title": "Four shopping list fixes, clicked through"
+ },
+ "platform": "win32-x64",
+ "tools": {
+  "ffmpeg": "8.1.2",
+  "kokoro": "Kokoro-82M q8 (kokoro-js 1.2.1)",
+  "resvg": "@resvg/resvg-js 2.6.2",
+  "voice": "af_heart",
+  "fonts": "Inter 4.1 + JetBrains Mono 2.304"
+ },
+ "pacing": {
+  "wpm": {
+   "min": 135,
+   "max": 185,
+   "target": 160
+  },
+  "sceneWpmSlack": 20,
+  "maxDeadAirS": 2,
+  "sceneS": {
+   "min": 3,
+   "max": 25
+  },
+  "totalMaxS": 150,
+  "musicBelowVoiceDb": {
+   "min": 15,
+   "max": 30,
+   "target": 22
+  },
+  "voiceLufs": -15,
+  "xfadeS": 0.367,
+  "leadFirstS": 0.28,
+  "leadNextS": 0.57,
+  "tailS": 0.46,
+  "endTailS": 1.05,
+  "idleKeepS": 0.8,
+  "maxSpeed": 2.5,
+  "speechThresholdDb": -35,
+  "minPauseS": 0.25,
+  "kokoroSpeed": {
+   "min": 0.8,
+   "max": 1.12
+  }
+ },
+ "narration": {
+  "voice": "af_heart",
+  "speed": 0.96,
+  "firstWpm": 177.3
+ },
+ "music": {
+  "track": "clean-lofi",
+  "trackLufs": -14.8,
+  "baseGainDb": -22.2
+ },
+ "audio": {
+  "voiceLufs": -15,
+  "musicUnderLufs": -37.1,
+  "mix": {
+   "lufs": -15.1,
+   "truePeakDb": -0.9
+  }
+ },
+ "totalS": 80,
+ "deadAir": [
+  {
+   "from": 78.959646,
+   "to": 80,
+   "seconds": 1.04
+  },
+  {
+   "from": 64.7535,
+   "to": 65.500917,
+   "seconds": 0.75
+  },
+  {
+   "from": 56.233333333333334,
+   "to": 56.892979,
+   "seconds": 0.66
+  }
+ ],
+ "visualEvents": 97,
+ "scenes": [
+  {
+   "index": 0,
+   "kind": "card",
+   "start": 0,
+   "seconds": 6.23,
+   "words": 15,
+   "speechS": 5.49,
+   "speed": 0.86,
+   "wpm": 163.9,
+   "caption": "",
+   "narration": "Four shopping list fixes, each shown on the production build first, then with the fix."
+  },
+  {
+   "index": 1,
+   "kind": "clip",
+   "start": 5.87,
+   "seconds": 10.27,
+   "words": 25,
+   "speechS": 9.24,
+   "speed": 0.96,
+   "wpm": 162.3,
+   "caption": "Undo after a dropped connection changes the wrong list",
+   "narration": "Before: the connection drops while switching to Hardware. I check Milk, retry, then press Undo. The app unchecks Nails, an item on the other list.",
+   "frame": "54997dc06c74e41a",
+   "changes": 12,
+   "fit": {
+    "source": {
+     "file": "clips/undo-before.webm",
+     "from": 0.8,
+     "to": null,
+     "seconds": 7.27
+    },
+    "speed": 1,
+    "hold": 5.267,
+    "seconds": 10.266666666666667,
+    "trimmedS": 2.27,
+    "badge": "2.3 s of no change cut"
+   }
+  },
+  {
+   "index": 2,
+   "kind": "clip",
+   "start": 15.77,
+   "seconds": 8.6,
+   "words": 21,
+   "speechS": 7.58,
+   "speed": 0.81,
+   "wpm": 166.2,
+   "caption": "Undo leaves the other list alone and says why",
+   "narration": "Now, the same clicks leave Nails checked. The app says it didn't undo Milk, because Milk was checked on another list.",
+   "frame": "7dafd8dc87949b64",
+   "changes": 10,
+   "fit": {
+    "source": {
+     "file": "clips/undo-after.webm",
+     "from": 1.25,
+     "to": null,
+     "seconds": 7.33
+    },
+    "speed": 1,
+    "hold": 3.4,
+    "seconds": 8.6,
+    "trimmedS": 2.13,
+    "badge": "2.1 s of no change cut"
+   }
+  },
+  {
+   "index": 3,
+   "kind": "clip",
+   "start": 24,
+   "seconds": 10.33,
+   "words": 26,
+   "speechS": 9.29,
+   "speed": 0.96,
+   "wpm": 167.9,
+   "caption": "Shopper 1 deletes an item Shopper 2 just changed",
+   "narration": "Before: shopper one is about to delete Milk. Shopper two changes it to oat milk for Sam. Shopper one confirms, and the changed item is deleted.",
+   "frame": "a6a5beeec8f1aba7",
+   "changes": 12,
+   "fit": {
+    "source": {
+     "file": "clips/delete-before.webm",
+     "from": 1.1,
+     "to": null,
+     "seconds": 9.03
+    },
+    "speed": 1,
+    "hold": 4.9,
+    "seconds": 10.333333333333334,
+    "trimmedS": 3.6,
+    "badge": "3.6 s of no change cut"
+   }
+  },
+  {
+   "index": 4,
+   "kind": "clip",
+   "start": 33.97,
+   "seconds": 8.53,
+   "words": 21,
+   "speechS": 7.49,
+   "speed": 0.83,
+   "wpm": 168.1,
+   "caption": "The delete is refused and the list refreshes",
+   "narration": "Now, the delete is refused. Shopper one sees that the item changed, and oat milk for Sam stays on the list.",
+   "frame": "1291045c72c83809",
+   "changes": 12,
+   "fit": {
+    "source": {
+     "file": "clips/delete-after.webm",
+     "from": 1.1,
+     "to": null,
+     "seconds": 8.9
+    },
+    "speed": 1,
+    "hold": 2.7,
+    "seconds": 8.533333333333333,
+    "trimmedS": 3.07,
+    "badge": "3.1 s of no change cut"
+   }
+  },
+  {
+   "index": 5,
+   "kind": "clip",
+   "start": 42.13,
+   "seconds": 9.53,
+   "words": 22,
+   "speechS": 8.5,
+   "speed": 0.96,
+   "wpm": 155.2,
+   "caption": "Clear Checked also removes an item checked a moment later",
+   "narration": "Before: shopper one opens Clear Checked with two items checked. Shopper two then checks Eggs. Clearing removes all three, including the Eggs.",
+   "frame": "4f4e231fa2926af4",
+   "changes": 12,
+   "fit": {
+    "source": {
+     "file": "clips/clear-before.webm",
+     "from": 1.2,
+     "to": null,
+     "seconds": 9.13
+    },
+    "speed": 1,
+    "hold": 3.033,
+    "seconds": 9.533333333333333,
+    "trimmedS": 2.63,
+    "badge": "2.6 s of no change cut"
+   }
+  },
+  {
+   "index": 6,
+   "kind": "clip",
+   "start": 51.3,
+   "seconds": 7.73,
+   "words": 19,
+   "speechS": 6.7,
+   "speed": 0.8,
+   "wpm": 170.3,
+   "caption": "Only the items checked when the box opened are cleared",
+   "narration": "Now, only the two items that were checked when the box opened are cleared. Eggs stays on the list.",
+   "frame": "f9cf08d64896c60a",
+   "changes": 12,
+   "fit": {
+    "source": {
+     "file": "clips/clear-after.webm",
+     "from": 1.2,
+     "to": null,
+     "seconds": 9.07
+    },
+    "speed": 1,
+    "hold": 1.133,
+    "seconds": 7.733333333333333,
+    "trimmedS": 2.47,
+    "badge": "2.5 s of no change cut"
+   }
+  },
+  {
+   "index": 7,
+   "kind": "clip",
+   "start": 58.67,
+   "seconds": 10.27,
+   "words": 25,
+   "speechS": 9.23,
+   "speed": 0.86,
+   "wpm": 162.5,
+   "caption": "Friday to Monday: Monday's tacos are left out without a word",
+   "narration": "Before: I ask for Friday through Monday, with salad on Friday and tacos on Monday. The list has only the salad, and nothing says so.",
+   "frame": "aaf846c4c7ef9343",
+   "changes": 10,
+   "fit": {
+    "source": {
+     "file": "clips/dates-before.webm",
+     "from": 1.1,
+     "to": null,
+     "seconds": 9.4
+    },
+    "speed": 1,
+    "hold": 4.234,
+    "seconds": 10.266666666666667,
+    "trimmedS": 3.37,
+    "badge": "3.4 s of no change cut"
+   }
+  },
+  {
+   "index": 8,
+   "kind": "clip",
+   "start": 68.57,
+   "seconds": 11.43,
+   "words": 27,
+   "speechS": 9.82,
+   "speed": 0.8,
+   "wpm": 165,
+   "caption": "The app explains the limit and offers a date that works",
+   "narration": "Now, the app warns that a list covers one week, and Generate stays off. One tap ends the list on Sunday, and Monday needs its own list.",
+   "frame": "892eae9dea5ea36d",
+   "changes": 17,
+   "fit": {
+    "source": {
+     "file": "clips/dates-after.webm",
+     "from": 1.1,
+     "to": null,
+     "seconds": 14.13
+    },
+    "speed": 1,
+    "hold": 0.634,
+    "seconds": 11.433333333333334,
+    "trimmedS": 3.33,
+    "badge": "3.3 s of no change cut"
+   }
+  }
+ ],
+ "visual": {
+  "shows": true,
+  "why": "8 motion/compare scene(s) with visible change",
+  "motion": 8,
+  "stills": 0,
+  "distinct": 0
+ },
+ "files": {
+  "video": "video.mp4",
+  "preview": "preview.gif",
+  "transcript": "transcript.md",
+  "contact": "contact.png"
+ },
+ "bytes": {
+  "video": 5807239,
+  "preview": 801715
+ },
+ "preview": {
+  "width": 480,
+  "fps": 8,
+  "speed": 5,
+  "bytes": 801715,
+  "seconds": 16.01,
+  "wantSeconds": 16
+ },
+ "at": "2026-12-22T06:49:34.061Z",
+ "sha256": {
+  "video.mp4": "efdd9993ea4afdbdfa6f08f51f2f2ed67f457efefd1f5d967b8787d118c9be29",
+  "preview.gif": "610c249e728c8f56687b758baca708cf2ef87a2d4e632b09f7b37d75807c739d",
+  "contact.png": "0f82426c697aceb567a8e908bb0474f2ed2bc497f122ba7626794a37817377ff",
+  "transcript.md": "eebeb4a41d4f491acbeae83942d37aff5c9c075876371d02bec47541bca31ed6"
+ }
+}
