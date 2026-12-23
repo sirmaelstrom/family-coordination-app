@@ -140,7 +140,7 @@
         <!-- Per-member effort split — neutral (alphabetical, no ranking). Bar width
              is the member's actual share (`sharePct`, percent 0..100 — used directly). -->
         <ul class="ch-recap-rows" aria-label="This week's effort by person">
-          {#each current.distribution as member (member.displayName)}
+          {#each current.distribution as member, i (i)}
             <li class="ch-recap-row">
               <span class="ch-recap-name">{member.displayName}</span>
               <span class="ch-recap-track">
@@ -169,7 +169,7 @@
         <div class="ch-recap-attention">
           <span class="ch-recap-attention-label">Needs attention</span>
           <ul class="ch-recap-chips">
-            {#each current.fallingBehind as name (name)}
+            {#each current.fallingBehind as name, i (i)}
               <li class="ch-recap-chip">{name}</li>
             {/each}
           </ul>
@@ -228,7 +228,7 @@
         </header>
         {#if selectedPoint.distribution.length > 0 && selectedPoint.totalPoints > 0}
           <ul class="ch-recap-rows" aria-label="Effort by person for the selected week">
-            {#each selectedPoint.distribution as member (member.displayName)}
+            {#each selectedPoint.distribution as member, i (i)}
               <li class="ch-recap-row">
                 <span class="ch-recap-name">{member.displayName}</span>
                 <span class="ch-recap-track">
@@ -277,7 +277,7 @@
           <div class="ch-recap-firsts">
             <span class="ch-recap-firsts-label">First time this season</span>
             <ul class="ch-recap-chips">
-              {#each milestones.firstEvers as first (first.choreName + first.localDate)}
+              {#each milestones.firstEvers as first, i (i)}
                 <li class="ch-recap-chip solid">{first.choreName}</li>
               {/each}
             </ul>
@@ -310,7 +310,7 @@
       <section class="ch-recap-tended" aria-label="What got tended">
         <h3 class="ch-recap-trend-title">What got tended</h3>
         <ul class="ch-recap-tended-list">
-          {#each whatGotTended as room (room.roomName)}
+          {#each whatGotTended as room, i (i)}
             <li class="ch-recap-tended-row">
               <span class="ch-recap-name">{room.roomName}</span>
               <span class="ch-recap-track">
@@ -333,7 +333,7 @@
         <h3 class="ch-recap-trend-title">Quiet corners</h3>
         <p class="ch-recap-trend-sub">Chores that haven't been done in a while.</p>
         <ul class="ch-recap-quiet-list">
-          {#each goneQuiet as q (q.choreName)}
+          {#each goneQuiet as q, i (i)}
             <li class="ch-recap-qcard">
               <div class="ch-recap-qhead">
                 <span class="ch-recap-qname">{q.choreName}</span>

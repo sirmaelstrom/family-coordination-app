@@ -204,11 +204,12 @@ public class ChoreEquityCalculator
     /// The UTC instant of local-Monday 00:00 of the week CONTAINING <paramref name="now"/> (Monday-start week,
     /// all math in the injected <paramref name="tz"/>; mirrors <c>MealPlanService.GetWeekStartDate</c>). Public
     /// static so the weekly-recap trend can window arbitrary past weeks WITHOUT re-deriving the boundary math —
-    /// shift <paramref name="now"/> by ±7-day multiples and the result is each week's local Monday in UTC. This
+    /// pass <paramref name="weeksBack"/>, which steps in local calendar days. Do not shift <paramref name="now"/>
+    /// by 7 × 24 h instead: across a clock change that lands an hour off, in the wrong week near midnight. This
     /// is the SAME lower bound the <see cref="EquityWindow.Week"/> path uses, so recap weeks and the equity week
     /// never diverge.
     /// </summary>
-    public static DateTime WeekStartUtc(DateTime now, TimeZoneInfo tz)
+    public static DateTime WeekStartUtc(DateTime now, TimeZoneInfo tz, int weeksBack = 0)
     {
         // Convert now to local calendar date in the injected timezone.
         var asUtc = DateTime.SpecifyKind(now, DateTimeKind.Utc);
@@ -217,7 +218,7 @@ public class ChoreEquityCalculator
 
         // Mirror MealPlanService.GetWeekStartDate: (7 + (date.DayOfWeek - DayOfWeek.Monday)) % 7
         var daysFromMonday = (7 + (localDate.DayOfWeek - DayOfWeek.Monday)) % 7;
-        var mondayDate = localDate.AddDays(-daysFromMonday);
+        var mondayDate = localDate.AddDays(-daysFromMonday - 7 * weeksBack);
 
         // Local-midnight of Monday in the injected tz, back to UTC.
         var mondayMidnightLocal = mondayDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);

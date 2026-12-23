@@ -73,7 +73,7 @@ public class DiscordWebhookDigestSender(
                 .Select(m => $"**{m.DisplayName}** — {m.Points} pt{(m.Points == 1 ? "" : "s")} ({m.SharePct:F1}%)");
             fields.Add(new DiscordEmbedField(
                 Name: "📊 This week's effort",
-                Value: string.Join("\n", lines),
+                Value: FieldValue(lines.ToList()),
                 Inline: false));
         }
 
@@ -83,7 +83,7 @@ public class DiscordWebhookDigestSender(
             var lines = model.FallingBehind.Select(n => $"• {n}");
             fields.Add(new DiscordEmbedField(
                 Name: "⏰ Needs attention",
-                Value: string.Join("\n", lines),
+                Value: FieldValue(lines.ToList()),
                 Inline: false));
         }
 
@@ -109,6 +109,27 @@ public class DiscordWebhookDigestSender(
             // Defense-in-depth: suppress ALL role/user/everyone pings even if a chore name
             // somehow contained an @-sequence (M11).
             AllowedMentions: new DiscordAllowedMentions(Parse: []));
+    }
+
+    // Discord answers 400 to a field value over 1,024 characters, and the whole digest is lost.
+    private const int MaxFieldLength = 1024;
+
+    private static string FieldValue(IReadOnlyList<string> lines)
+    {
+        var all = string.Join("\n", lines);
+        if (all.Length <= MaxFieldLength)
+        {
+            return all;
+        }
+
+        for (var shown = lines.Count - 1; ; shown--)
+        {
+            var value = string.Join("\n", lines.Take(shown).Append($"…and {lines.Count - shown} more"));
+            if (value.Length <= MaxFieldLength)
+            {
+                return value;
+            }
+        }
     }
 
     // ---- Payload shape (Discord Webhook Execute API) -----------------------------------------------

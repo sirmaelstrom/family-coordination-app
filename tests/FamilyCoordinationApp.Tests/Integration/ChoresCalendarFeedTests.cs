@@ -33,7 +33,7 @@ public sealed class ChoresCalendarFeedTests(PostgresContainerFixture postgres) :
     private const int FixedOverdue = 105;   // A assigned; Fixed Mondays, last done 2026-05-25 → slot 2026-06-01 missed
     private const int Snoozed = 106;        // A assigned; Flexible 7d, done 2026-06-05 (→ 06-12), snoozed until 2026-06-20
     private const int NeverDone = 107;      // A assigned; Flexible 5d, never completed → due today, not overdue
-    private const int OneOffDone = 108;     // A assigned; OneOff with a completion but still Active → no next-due
+    private const int OneOffDone = 108;     // A assigned; OneOff completed on 06-06, so Done → no next-due
     private const int UnderSpecSnoozed = 109; // A assigned; Fixed with no cadence, snoozed until 2026-06-15
     private const int ClaimedRecurring = 111; // A claimed; Flexible 2d → completing returns it to the pile
     private const int ForeignAssignedToA = 110; // household B's chore whose assignee id is A's (only the Tenant filter excludes it)
@@ -59,7 +59,7 @@ public sealed class ChoresCalendarFeedTests(PostgresContainerFixture postgres) :
             NewChore(NeverDone, "Wipe counters", RecurrenceMode.Flexible, ChoresWebAppFactory.UserAId, AssignmentKind.Assigned,
                 intervalDays: 5),
             NewChore(OneOffDone, "Return library books", RecurrenceMode.OneOff, ChoresWebAppFactory.UserAId, AssignmentKind.Assigned,
-                anchorDate: new DateOnly(2026, 6, 9), lastCompletedAt: new DateTime(2026, 6, 6, 17, 0, 0, DateTimeKind.Utc)),
+                anchorDate: new DateOnly(2026, 6, 9), lastCompletedAt: new DateTime(2026, 6, 6, 17, 0, 0, DateTimeKind.Utc), status: ChoreStatus.Done),
             NewChore(UnderSpecSnoozed, "Someday task", RecurrenceMode.Fixed, ChoresWebAppFactory.UserAId, AssignmentKind.Assigned,
                 snoozedUntil: new DateOnly(2026, 6, 15)),
             NewChore(ClaimedRecurring, "Feed the cat", RecurrenceMode.Flexible, ChoresWebAppFactory.UserAId, AssignmentKind.Claimed,

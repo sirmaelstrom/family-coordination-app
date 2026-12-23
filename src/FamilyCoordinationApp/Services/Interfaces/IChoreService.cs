@@ -39,7 +39,7 @@ public interface IChoreService
     /// <exception cref="ChoreValidationException">Invalid name / recurrence.</exception>
     /// <exception cref="HouseholdMembershipException">The owner is outside the household, or a new owner is disabled.</exception>
     /// <exception cref="ConcurrencyConflictException">The client <paramref name="version"/> is stale.</exception>
-    Task<Chore> UpdateChoreAsync(int householdId, int choreId, UpdateChoreCommand cmd, uint version, CancellationToken cancellationToken = default);
+    Task<Chore> UpdateChoreAsync(int householdId, int choreId, UpdateChoreCommand cmd, uint version, CancellationToken cancellationToken = default, int? actorUserId = null);
 
     /// <summary>
     /// Deletes a chore (and its photo from disk, M8). Cascade removes its completions/events. Optimistic-

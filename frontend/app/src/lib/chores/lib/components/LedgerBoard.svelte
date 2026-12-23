@@ -222,7 +222,7 @@
           Chores that haven't been done in a while.
         </p>
         <ul class="ch-ledger-quiet-list">
-          {#each goneQuiet as q (q.choreName)}
+          {#each goneQuiet as q, i (i)}
             <li class="ch-ledger-qcard">
               <div class="ch-ledger-qhead">
                 <span class="ch-ledger-qname">{q.choreName}</span>

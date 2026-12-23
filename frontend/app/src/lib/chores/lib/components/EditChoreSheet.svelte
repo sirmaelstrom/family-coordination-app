@@ -22,7 +22,7 @@
   import { boardStore } from '../state.svelte';
   import { uploadChorePhoto, createRoom, uploadRoomPhoto } from '../api';
   import { showToast } from '#lib/shared/toast-store.svelte.ts';
-  import { minFloorDate } from '../dates';
+  import { minFloorDate, nextDueToSave, onceSnoozeToSave } from '../dates';
   import IconPicker from './IconPicker.svelte';
   import { assignableMembers } from '../assignable';
 
@@ -237,7 +237,7 @@
     dueDate = c.anchorDate ?? '';
     // Next-due floor (snooze) for a recurring chore — pre-filled ONLY when the floor is ACTIVE
     // (server-computed `isSnoozed` = today < snoozedUntil; NO client date math). An expired floor reads
-    // blank so an unrelated edit never re-sends a past date — which the server now rejects (ValidateFloor).
+    // blank; an unrelated edit keeps it (nextDueToSave), because it still marks the turn that was skipped.
     nextDueDate = c.isSnoozed ? (c.snoozedUntil ?? '') : '';
 
     // Map recurrenceMode → cadence (D4-B; no monthly-on-day). The DTO now echoes
@@ -410,8 +410,8 @@
         // rename) never drops a card-set snooze. Plain string compare of the date inputs — no Date math (MN4).
         snoozedUntil:
           recurrence.mode === 'OneOff'
-            ? (dueDate !== (chore.anchorDate ?? '') ? null : (chore.snoozedUntil ?? null))
-            : nextDueDate || null,
+            ? onceSnoozeToSave(chore, dueDate)
+            : nextDueToSave(chore, nextDueDate),
       };
 
       // Snapshot the roster BEFORE the save so the multi-person reconcile diffs

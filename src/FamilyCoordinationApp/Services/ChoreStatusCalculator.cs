@@ -72,8 +72,15 @@ public readonly record struct ChoreRecurrenceSnapshot(
         chore.AnchorDate,
         chore.DaysOfWeek,
         chore.DayOfMonth,
-        chore.LastCompletedAt,
+        LastDone(chore.RecurrenceMode, chore.Status, chore.LastCompletedAt),
         chore.SnoozedUntil);
+
+    /// <summary>
+    /// A one-off that is still Active has not been done: finishing it sets Done. A completion on it is from when
+    /// it was a repeating chore, and must not stop it coming due.
+    /// </summary>
+    public static DateTime? LastDone(RecurrenceMode mode, ChoreStatus status, DateTime? lastCompletedAt) =>
+        mode == RecurrenceMode.OneOff && status == ChoreStatus.Active ? null : lastCompletedAt;
 }
 
 /// <summary>

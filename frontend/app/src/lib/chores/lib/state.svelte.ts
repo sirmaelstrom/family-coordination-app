@@ -1294,12 +1294,18 @@ class BoardStore {
     // Phase 13: mirror the room membership set optimistically ONLY when the edit carries it
     // (undefined = preserve; the server keeps the existing memberships).
     if (body.roomIds !== undefined) patch.roomIds = body.roomIds;
+    const lastDone = this.choreById(choreId)?.lastCompletedAt;
     const outcome = await this.runOptimistic(
       choreId,
       patch,
       (_snapshot) => updateChore(choreId, body),
       'Someone edited that chore at the same time — board refreshed.',
     );
+    // Lowering the people needed can finish the chore. A finished one-off is off the server's board (see complete()).
+    const saved = this.choreById(choreId);
+    if (outcome === 'ok' && this.board && saved?.recurrenceMode === 'OneOff' && saved.lastCompletedAt !== lastDone) {
+      this.board.chores = this.board.chores.filter((c) => c.id !== choreId);
+    }
     // On the happy path `runOptimistic` replaced the chore with the returned DTO
     // but did NOT call setBoard, so invalidate equity manually here.
     this.invalidateEquity();

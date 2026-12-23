@@ -60,7 +60,7 @@ public class ChoreRecapService(
         // The recap only needs completions back to the oldest trend week — bound the scan to that window so a
         // long-lived household reads O(weeks of data), not O(all history). The current-week equity compute
         // filters to this week itself, which is inside this bound. All reads are AsNoTracking (read-only path).
-        var oldestWeekStartUtc = ChoreEquityCalculator.WeekStartUtc(asOf.AddDays(-7 * (weeks - 1)), tz);
+        var oldestWeekStartUtc = ChoreEquityCalculator.WeekStartUtc(asOf, tz, weeksBack: weeks - 1);
 
         await using var context = await dbFactory.CreateDbContextAsync(ct);
 
@@ -198,7 +198,7 @@ public class ChoreRecapService(
         // Oldest → newest; the last point (k == 0) is the in-progress current week.
         for (var k = weeks - 1; k >= 0; k--)
         {
-            var weekStartUtc = ChoreEquityCalculator.WeekStartUtc(now.AddDays(-7 * k), tz);
+            var weekStartUtc = ChoreEquityCalculator.WeekStartUtc(now, tz, weeksBack: k);
             byWeekStart.TryGetValue(weekStartUtc, out var agg);
 
             var weekStartLocal = LocalIsoDate(weekStartUtc);
