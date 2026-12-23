@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using AngleSharp.Html.Parser;
 using FamilyCoordinationApp.Models.SchemaOrg;
 using FamilyCoordinationApp.Services.AgentAccess;
@@ -37,14 +36,6 @@ public class RecipeScraperService(
 {
     private readonly HtmlParser _htmlParser = new();
 
-    // Use lenient JSON options to handle edge cases from various recipe sites
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        NumberHandling = JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.AllowNamedFloatingPointLiterals,
-        PropertyNameCaseInsensitive = true,
-        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip
-    };
-
     public async Task<string> FetchHtmlAsync(string url, CancellationToken cancellationToken = default) =>
         (await FetchPageAsync(url, cancellationToken)).Html;
 
@@ -64,6 +55,7 @@ public class RecipeScraperService(
         // Query for JSON-LD script tags
         var jsonLdScripts = document.QuerySelectorAll("script[type='application/ld+json']");
 
+        RecipeSchema? incomplete = null;
         foreach (var script in jsonLdScripts)
         {
             var jsonContent = script.TextContent;
@@ -72,11 +64,15 @@ public class RecipeScraperService(
 
             try
             {
-                var recipe = TryParseRecipeFromJson(jsonContent);
-                if (recipe != null)
+                foreach (var recipe in RecipeJsonLd.Read(jsonContent))
                 {
-                    logger.LogInformation("Extracted recipe '{Name}' from JSON-LD", recipe.Name);
-                    return recipe;
+                    // A page can describe its recipe twice, once without ingredients. The full one wins.
+                    if (recipe.RecipeIngredient is { Length: > 0 })
+                    {
+                        logger.LogInformation("Extracted recipe '{Name}' from JSON-LD", recipe.Name);
+                        return recipe;
+                    }
+                    incomplete ??= recipe;
                 }
             }
             catch (JsonException ex)
@@ -86,95 +82,14 @@ public class RecipeScraperService(
             }
         }
 
-        logger.LogWarning("No Recipe JSON-LD found in HTML");
-        return null;
+        if (incomplete == null)
+            logger.LogWarning("No Recipe JSON-LD found in HTML");
+        return incomplete;
     }
 
     public async Task<ScrapedRecipe> ScrapeRecipeAsync(string url, CancellationToken cancellationToken = default)
     {
         var (html, pageUrl) = await FetchPageAsync(url, cancellationToken);
         return new ScrapedRecipe(await ExtractJsonLdAsync(html, cancellationToken), pageUrl);
-    }
-
-    private static RecipeSchema? TryParseRecipeFromJson(string jsonContent)
-    {
-        var trimmed = jsonContent.Trim();
-
-        // Handle array format: [{...}, {...}]
-        if (trimmed.StartsWith('['))
-        {
-            var items = JsonSerializer.Deserialize<JsonElement[]>(trimmed);
-            if (items != null)
-            {
-                foreach (var item in items)
-                {
-                    var recipe = TryParseRecipeElement(item);
-                    if (recipe != null)
-                        return recipe;
-                }
-            }
-            return null;
-        }
-
-        // Handle single object format: {...}
-        var element = JsonSerializer.Deserialize<JsonElement>(trimmed);
-        return TryParseRecipeElement(element);
-    }
-
-    private static RecipeSchema? TryParseRecipeElement(JsonElement element)
-    {
-        if (element.ValueKind != JsonValueKind.Object)
-            return null;
-
-        // Check @type property
-        if (element.TryGetProperty("@type", out var typeProperty))
-        {
-            // Handle @type as string or array (e.g., ["Recipe", "NewsArticle"])
-            var isRecipe = false;
-            if (typeProperty.ValueKind == JsonValueKind.String)
-            {
-                isRecipe = typeProperty.GetString() == "Recipe";
-            }
-            else if (typeProperty.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var typeItem in typeProperty.EnumerateArray())
-                {
-                    if (typeItem.ValueKind == JsonValueKind.String && typeItem.GetString() == "Recipe")
-                    {
-                        isRecipe = true;
-                        break;
-                    }
-                }
-            }
-
-            if (isRecipe)
-            {
-                return JsonSerializer.Deserialize<RecipeSchema>(element.GetRawText(), JsonOptions);
-            }
-
-            // Handle @graph structure: { "@graph": [{...Recipe...}] }
-            if (element.TryGetProperty("@graph", out var graphProperty) && graphProperty.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var graphItem in graphProperty.EnumerateArray())
-                {
-                    var recipe = TryParseRecipeElement(graphItem);
-                    if (recipe != null)
-                        return recipe;
-                }
-            }
-        }
-
-        // Check if @graph exists without @type at root
-        if (element.TryGetProperty("@graph", out var graph) && graph.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var graphItem in graph.EnumerateArray())
-            {
-                var recipe = TryParseRecipeElement(graphItem);
-                if (recipe != null)
-                    return recipe;
-            }
-        }
-
-        return null;
     }
 }

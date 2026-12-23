@@ -698,6 +698,56 @@ public class ShoppingListGeneratorTests : IDisposable
         results.Should().HaveCount(2, "a unit Convert cannot handle must fall to the keep-separate branch");
     }
 
+    [Theory]
+    [InlineData("tsp", "pinch")]
+    [InlineData("cups", "stick")]
+    [InlineData("cloves", "head")]
+    [InlineData("cups", "g")]
+    public async Task ConsolidateIngredients_OneUnitThatDoesNotConvert_DoesNotStopTheRestAddingUp(
+        string measured, string other)
+    {
+        var recipe = new Recipe { HouseholdId = 1, RecipeId = 205, Name = "Bread" };
+        RecipeIngredient Ing(int id, decimal quantity, string unit) => new()
+        {
+            HouseholdId = 1,
+            RecipeId = 205,
+            IngredientId = id,
+            Name = "salt",
+            Quantity = quantity,
+            Unit = unit,
+            Category = "Pantry",
+            Recipe = recipe
+        };
+
+        var results = await _generator.ConsolidateIngredientsAsync(
+            [Ing(1, 1m, measured), Ing(2, 1m, other), Ing(3, 0.5m, measured)]);
+
+        results.Select(r => (r.Quantity, r.Unit)).Should().BeEquivalentTo([(1.5m, measured), (1m, other)]);
+    }
+
+    [Fact]
+    public async Task ConsolidateIngredients_ACount_IsNotAddedToAMeasuredAmount()
+    {
+        var recipe = new Recipe { HouseholdId = 1, RecipeId = 206, Name = "Soup" };
+        RecipeIngredient Carrots(int id, decimal? quantity, string? unit) => new()
+        {
+            HouseholdId = 1,
+            RecipeId = 206,
+            IngredientId = id,
+            Name = "carrots",
+            Quantity = quantity,
+            Unit = unit,
+            Category = "Produce",
+            Recipe = recipe
+        };
+
+        // 1 lb carrots, 2 carrots, 8 oz carrots, 3 carrots, and "carrots, to serve"
+        var results = await _generator.ConsolidateIngredientsAsync(
+            [Carrots(1, 1m, "lb"), Carrots(2, 2m, null), Carrots(3, 8m, "oz"), Carrots(4, 3m, ""), Carrots(5, null, null)]);
+
+        results.Select(r => (r.Quantity, r.Unit)).Should().BeEquivalentTo([(1.5m, "lb"), (5m, "")]);
+    }
+
     [Fact]
     public async Task ConsolidateScaledIngredients_UnitlessDuplicateLines_SumIntoOne()
     {

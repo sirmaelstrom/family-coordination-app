@@ -359,13 +359,14 @@ public class ShoppingListGenerator(
                 NormalizedName = NormalizeIngredientName(si.Ingredient.Name),
                 Category = si.Ingredient.Category
             })
+            .SelectMany(SplitByConvertibleUnit)
             .ToList();
 
         var results = new List<ConsolidationResult>();
 
         foreach (var group in groups)
         {
-            var items = group.ToList();
+            var items = group;
 
             // Find common unit via UnitConverter
             var units = items.Select(si => si.Ingredient.Unit).ToList();
@@ -458,6 +459,27 @@ public class ShoppingListGenerator(
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// One ingredient's lines, as lists that can each be added up. Units that convert into each other share a list. A
+    /// unit without a conversion ("pinch", "stick") has its own, and so does a count: "2 carrots" is not 2 lb of carrots.
+    /// </summary>
+    private IEnumerable<List<ScaledIngredient>> SplitByConvertibleUnit(IEnumerable<ScaledIngredient> sameIngredient)
+    {
+        var items = sameIngredient.ToList();
+        var units = items.Select(si => si.Ingredient.Unit).ToList();
+        var hasCount = items.Any(si => string.IsNullOrWhiteSpace(si.Ingredient.Unit) && si.Ingredient.Quantity != null);
+        if (!hasCount && unitConverter.FindCommonUnit(units) != null)
+            return [items];
+
+        return items.GroupBy(si => NormalizeUnit(ListUnit(si.Ingredient))).Select(g => g.ToList());
+
+        // "salt" with no amount adds nothing, so it joins a measured line.
+        string? ListUnit(RecipeIngredient item) =>
+            string.IsNullOrWhiteSpace(item.Unit)
+                ? item.Quantity == null ? units.Find(unit => unitConverter.CanConvert(unit, unit)) : null
+                : units.Find(unit => unitConverter.CanConvert(unit, item.Unit)) ?? item.Unit;
     }
 
     private string NormalizeIngredientName(string name)
