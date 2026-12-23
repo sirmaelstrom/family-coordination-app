@@ -244,7 +244,7 @@
                 onclick={() => pick(recipe)}
               >
                 {#if recipe.imagePath}
-                  <img src={recipe.imagePath} alt={recipe.name} class="mp-result-image" />
+                  <img src={recipe.imagePath} alt={recipe.name} class="mp-result-image" loading="lazy" decoding="async" />
                 {:else}
                   <span class="mp-result-placeholder" aria-hidden="true">
                     <svg viewBox="0 0 24 24" width="18" height="18">

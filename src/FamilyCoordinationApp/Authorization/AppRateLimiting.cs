@@ -29,6 +29,7 @@ public sealed class RateLimitingOptions
     public const string SectionName = "RateLimiting";
 
     public int ApiPerMinute { get; set; } = 120;
+    public int PhotoPerMinute { get; set; } = 600;
     public int McpPerMinute { get; set; } = 150;
     public int AuthPerMinute { get; set; } = 20;
     public int InvitePerMinute { get; set; } = 10;
@@ -93,9 +94,15 @@ public static class AppRateLimiting
                     return FixedWindow($"mcp:{CallerOrIpKey(httpContext)}", mcpLimit);
                 }
 
-                if (path.StartsWithSegments(ApiAwareAuthEvents.ApiPrefix) || path.StartsWithSegments("/uploads"))
+                if (path.StartsWithSegments(ApiAwareAuthEvents.ApiPrefix))
                 {
                     return FixedWindow($"api:{CallerOrIpKey(httpContext)}", limits.ApiPerMinute);
+                }
+
+                // One screen can ask for a photo per recipe, so photos never use up the calls the app needs to work.
+                if (path.StartsWithSegments(ApiAwareAuthEvents.UploadsPrefix))
+                {
+                    return FixedWindow($"photo:{CallerOrIpKey(httpContext)}", limits.PhotoPerMinute);
                 }
 
                 if (path.StartsWithSegments("/household") || path.StartsWithSegments("/setup"))
