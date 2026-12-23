@@ -475,6 +475,7 @@ app.UseHttpsRedirection();
 app.UseWhen(
     static context => !context.Request.Path.StartsWithSegments("/uploads"),
     static branch => branch.UseStaticFiles());
+app.UseMissingBuildFiles();
 app.UseRouting();
 app.UseAntiforgery();
 

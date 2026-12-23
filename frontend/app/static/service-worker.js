@@ -12,15 +12,22 @@ const CACHE_VERSION = (() => {
 })();
 const CACHE_NAME = `family-app-spa-${CACHE_VERSION}`;
 // Pre-cache the app shell so the SPA works offline. Individual failures must not
-// abort install.
-const APP_SHELL = ['/', '/manifest.json'];
+// abort install. `no-cache` asks the server even when the browser holds a copy it thinks is fresh.
+const APP_SHELL = ['/', '/manifest.json'].map((path) => new Request(path, { cache: 'no-cache' }));
 
+// The addresses that answer with the app's own page (the MapFallbackToFile list in Program.cs).
+const APP_PAGE = /^\/(dashboard|chores|shopping-list|meal-plan|recipes|settings)?(\/|$)/;
+
+/** Keep only good answers. A missing build file is answered with a script that must not outlive its one use. */
+const worthKeeping = (res) => res.ok && !/no-store/.test(res.headers.get('cache-control') ?? '');
+
+// No skipWaiting: a page opened while Chrome swapped workers sometimes stayed blank. An earlier worker
+// stays until every tab of the app is closed, and it can run the new version too.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
       await Promise.allSettled(APP_SHELL.map((a) => cache.add(a)));
-      await self.skipWaiting();
     })(),
   );
 });
@@ -30,6 +37,9 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const names = await caches.keys();
       await Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n)));
+      // Earlier versions of this worker kept the file that names the current version. Pages wait until this is
+      // done, so it does not go through every file kept: an error among them is passed over when it is asked for.
+      await (await caches.open(CACHE_NAME)).delete('/_app/version.json');
       await self.clients.claim();
     })(),
   );
@@ -48,18 +58,38 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Immutable, content-hashed SPA assets (/_app/* is fingerprinted per build): cache-first
+  // Immutable, content-hashed SPA assets (/_app/immutable/* is fingerprinted per build): cache-first
   // FOREVER is correct — a new build changes the hash → new URL → cache miss → fetched fresh.
-  if (url.pathname.startsWith('/_app/')) {
+  // /_app/version.json is not one of them: SvelteKit reads it to learn that a new version is out.
+  if (url.pathname.startsWith('/_app/immutable/')) {
     event.respondWith(
-      caches.match(req).then(
-        (cached) =>
-          cached ||
-          fetch(req).then((res) => {
+      caches.match(req).then((cached) =>
+        cached?.ok
+          ? cached
+          : fetch(req).then((res) => {
+              if (worthKeeping(res)) {
+                const clone = res.clone();
+                caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+              }
+              return res;
+            }),
+      ),
+    );
+    return;
+  }
+
+  // Every address of the app answers with the same page, so the last one that loaded is the one to open offline.
+  if (req.mode === 'navigate' && APP_PAGE.test(url.pathname)) {
+    event.respondWith(
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin', redirect: 'manual' }).then(
+        (res) => {
+          if (worthKeeping(res)) {
             const clone = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, clone));
-            return res;
-          }),
+            caches.open(CACHE_NAME).then((c) => c.put('/', clone));
+          }
+          return res;
+        },
+        () => caches.match('/'),
       ),
     );
     return;
