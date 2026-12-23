@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using FamilyCoordinationApp.Services;
 
 namespace FamilyCoordinationApp.Models.SchemaOrg;
 
@@ -16,24 +17,34 @@ public class RecipeSchema
     public object? Type { get; set; } // Can be string "Recipe" or array ["Recipe", "NewsArticle"]
 
     [JsonPropertyName("name")]
+    [JsonConverter(typeof(LenientTextConverter))]
     public string? Name { get; set; }
 
     [JsonPropertyName("image")]
     public object? Image { get; set; } // Can be string URL or ImageObject
 
     [JsonPropertyName("description")]
+    [JsonConverter(typeof(LenientTextConverter))]
     public string? Description { get; set; }
 
     [JsonPropertyName("recipeIngredient")]
+    [JsonConverter(typeof(LenientTextListConverter))]
     public string[]? RecipeIngredient { get; set; }
 
+    /// <summary>schema.org's older name for <see cref="RecipeIngredient"/>, which some sites still publish.</summary>
+    [JsonPropertyName("ingredients")]
+    [JsonConverter(typeof(LenientTextListConverter))]
+    public string[]? Ingredients { get; set; }
+
     [JsonPropertyName("recipeInstructions")]
-    public object? RecipeInstructions { get; set; } // Can be string or HowToStep[]
+    public object? RecipeInstructions { get; set; } // A text, or steps and sections of steps
 
     [JsonPropertyName("prepTime")]
+    [JsonConverter(typeof(LenientTextConverter))]
     public string? PrepTime { get; set; } // ISO 8601 duration: "PT15M"
 
     [JsonPropertyName("cookTime")]
+    [JsonConverter(typeof(LenientTextConverter))]
     public string? CookTime { get; set; } // ISO 8601 duration: "PT30M"
 
     [JsonPropertyName("recipeYield")]
@@ -47,19 +58,4 @@ public class RecipeSchema
 
     [JsonPropertyName("author")]
     public object? Author { get; set; } // Can be string or Person object
-}
-
-/// <summary>
-/// HowToStep for structured recipe instructions.
-/// </summary>
-public class HowToStep
-{
-    [JsonPropertyName("@type")]
-    public string Type { get; set; } = "HowToStep";
-
-    [JsonPropertyName("text")]
-    public string? Text { get; set; }
-
-    [JsonPropertyName("name")]
-    public string? Name { get; set; }
 }

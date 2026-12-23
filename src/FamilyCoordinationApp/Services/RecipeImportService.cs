@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Models.SchemaOrg;
 using FamilyCoordinationApp.Services.AgentAccess;
@@ -60,7 +62,7 @@ public class PartialRecipeData
     public int? Servings { get; set; }
 }
 
-public class RecipeImportService(
+public partial class RecipeImportService(
     IUrlValidator urlValidator,
     IRecipeScraperService scraperService,
     IIngredientParser ingredientParser,
@@ -201,9 +203,9 @@ public class RecipeImportService(
         var recipe = new Recipe
         {
             HouseholdId = householdId,
-            Name = schema.Name!.Trim(),
-            Description = schema.Description?.Trim(),
-            Instructions = ExtractInstructions(schema.RecipeInstructions),
+            Name = RecipePageText.CleanLine(schema.Name) ?? schema.Name!.Trim(),
+            Description = RecipePageText.CleanToFit(schema.Description, FieldLengths.Recipe.Description),
+            Instructions = RecipePageText.Instructions(schema.RecipeInstructions),
             SourceUrl = sourceUrl,
             ImagePath = BrowserImageUrl(schema.Image, imageBase, householdId), // an external image the save accepts, or none
             Servings = ExtractServings(schema.RecipeYield),
@@ -252,59 +254,6 @@ public class RecipeImportService(
         }
 
         return recipe;
-    }
-
-    private static string? ExtractInstructions(object? recipeInstructions)
-    {
-        if (recipeInstructions == null)
-            return null;
-
-        // Handle string format
-        if (recipeInstructions is string str)
-            return str.Trim();
-
-        // Handle JsonElement (from deserialization)
-        if (recipeInstructions is JsonElement element)
-        {
-            // String
-            if (element.ValueKind == JsonValueKind.String)
-                return element.GetString()?.Trim();
-
-            // Array of HowToStep or strings
-            if (element.ValueKind == JsonValueKind.Array)
-            {
-                var steps = new List<string>();
-                var stepNumber = 1;
-
-                foreach (var item in element.EnumerateArray())
-                {
-                    string? stepText = null;
-
-                    if (item.ValueKind == JsonValueKind.String)
-                    {
-                        stepText = item.GetString();
-                    }
-                    else if (item.ValueKind == JsonValueKind.Object)
-                    {
-                        // HowToStep format
-                        if (item.TryGetProperty("text", out var textProp))
-                            stepText = textProp.GetString();
-                        else if (item.TryGetProperty("name", out var nameProp))
-                            stepText = nameProp.GetString();
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(stepText))
-                    {
-                        steps.Add($"{stepNumber}. {stepText.Trim()}");
-                        stepNumber++;
-                    }
-                }
-
-                return steps.Count > 0 ? string.Join("\n\n", steps) : null;
-            }
-        }
-
-        return recipeInstructions.ToString()?.Trim();
     }
 
     private static int? ExtractServings(object? recipeYield)
@@ -370,38 +319,36 @@ public class RecipeImportService(
         return null;
     }
 
+    // 30 days: longer than a cure or ferment a page gives as a time, and short of the nonsense some pages publish.
+    private const int MaxMinutes = 30 * 24 * 60;
+
+    // ISO 8601, and what pages write for it: PT1H30M, P0DT1H30M, PT0D1H30M, P0Y0M0DT0H35M0.000S, PT1500S.
+    [GeneratedRegex(@"^P(?:0+Y)?(?:0+M)?(?:(?<d>\d+)D)?T(?:(?<d>\d+)D)?(?:(?<h>\d+)H)?(?:(?<m>\d+)M)?(?:(?<s>\d+(?:\.\d+)?)S)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex IsoDuration();
+
     private static int? ParseIsoDuration(string? duration)
     {
         if (string.IsNullOrWhiteSpace(duration))
             return null;
 
-        // ISO 8601 duration: PT15M (15 minutes), PT1H30M (90 minutes)
-        var match = Regex.Match(duration, @"PT(?:(\d+)H)?(?:(\d+)M)?", RegexOptions.IgnoreCase);
+        var match = IsoDuration().Match(duration.Trim());
         if (!match.Success)
             return null;
 
-        // Use TryParse to safely handle overflow from malformed duration strings
-        int hours = 0, minutes = 0;
-        if (match.Groups[1].Success && !int.TryParse(match.Groups[1].Value, out hours))
-            return null; // Hours value too large
-        if (match.Groups[2].Success && !int.TryParse(match.Groups[2].Value, out minutes))
-            return null; // Minutes value too large
-
-        // Guard against overflow in multiplication
-        if (hours > 35791) // hours * 60 would overflow Int32.MaxValue
-            return null;
-
-        var totalMinutes = hours * 60 + minutes;
-        return totalMinutes > 0 ? totalMinutes : null;
+        // A malformed duration can hold any number of digits: double reads them all, and the limit refuses the result.
+        double Part(string name) =>
+            match.Groups[name].Success ? double.Parse(match.Groups[name].Value, CultureInfo.InvariantCulture) : 0;
+        var totalMinutes = Part("d") * 24 * 60 + Part("h") * 60 + Part("m") + Math.Floor(Part("s") / 60);
+        return totalMinutes is >= 1 and <= MaxMinutes ? (int)totalMinutes : null;
     }
 
     private static PartialRecipeData ExtractPartialData(RecipeSchema schema, string imageBase, int householdId)
     {
         return new PartialRecipeData
         {
-            Name = schema.Name,
-            Description = schema.Description,
-            Instructions = ExtractInstructions(schema.RecipeInstructions),
+            Name = RecipePageText.CleanLine(schema.Name),
+            Description = RecipePageText.CleanToFit(schema.Description, FieldLengths.Recipe.Description),
+            Instructions = RecipePageText.Instructions(schema.RecipeInstructions),
             IngredientStrings = schema.RecipeIngredient?.ToList(),
             ImageUrl = BrowserImageUrl(schema.Image, imageBase, householdId),
             PrepTimeMinutes = ParseIsoDuration(schema.PrepTime),
