@@ -87,16 +87,37 @@ export function shownToasts(): readonly Toast[] {
   return store.items.filter((t) => t === failure || (t === latest && t.kind !== 'error'));
 }
 
-const ticking = new Set<number>();
+/** When each message's time started. */
+const ticking = new Map<number, number>();
 /** A failure's time starts when it is on screen; any other message's starts at once. */
 function startClocks(): void {
   const shown = shownToasts();
   for (const t of store.items) {
-    if (ticking.has(t.id) || t.durationMs <= 0 || (t.kind === 'error' && !shown.includes(t))) continue;
-    ticking.add(t.id);
-    setTimeout(() => dismissToast(t.id), t.durationMs);
+    if (ticking.has(t.id) || (t.kind === 'error' && !shown.includes(t))) continue;
+    ticking.set(t.id, Date.now());
+    if (t.durationMs > 0) setTimeout(() => dismissToast(t.id), t.durationMs);
   }
 }
+
+/** The open sheets that can show a message, the front one last. Everything behind the front one is out of reach. */
+let sheets = $state.raw<readonly symbol[]>([]);
+
+/** A sheet is open, in front of everything else. Returns what to call when it closes. */
+export function sheetOpened(sheet: symbol): () => void {
+  sheets = [...sheets, sheet];
+  return () => {
+    sheets = sheets.filter((s) => s !== sheet);
+  };
+}
+
+/** The messages for one place, a sheet or the page (null). Only the place in front has any, or they are read twice. */
+export function toastsIn(place: symbol | null): readonly Toast[] {
+  return place === (sheets.at(-1) ?? null) ? shownToasts() : [];
+}
+
+const READ_MS = 1000;
+/** Not yet up long enough to have been read out. One that is not news moves to another place without a word. */
+export const isNews = (toast: Toast): boolean => Date.now() - (ticking.get(toast.id) ?? Date.now()) < READ_MS;
 
 export function dismissToast(id: number): void {
   store.items = store.items.filter((t) => t.id !== id);

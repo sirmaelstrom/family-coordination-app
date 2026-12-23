@@ -1,11 +1,36 @@
 <script lang="ts">
-  // The one message line, mounted in the shell and again inside an open sheet (a modal covers the page's own). It
-  // says the latest thing only, and any failure not yet read: a stack of old news hides what the person is working on.
-  import { dismissToast, shownToasts, triggerToastAction } from './toast-store.svelte';
+  // The one message line, mounted in the shell and again inside every sheet (a modal covers the page's own). It says
+  // the latest thing only, and any failure not yet read: a stack of old news hides what the person is working on.
+  import { dismissToast, isNews, sheetOpened, toastsIn, triggerToastAction } from './toast-store.svelte';
+
+  let region = $state<HTMLElement | null>(null);
+  const sheet = Symbol();
+  const dialog = $derived(region?.closest('dialog') ?? null);
+  const shown = $derived(region ? toastsIn(dialog && sheet) : []);
+
+  $effect(() => {
+    if (!dialog) return;
+    let closed: (() => void) | null = null;
+    const follow = (): void => {
+      if (dialog.open) closed ??= sheetOpened(sheet);
+      else {
+        closed?.();
+        closed = null;
+      }
+    };
+    follow();
+    const watch = new MutationObserver(follow);
+    watch.observe(dialog, { attributeFilter: ['open'] });
+    return () => {
+      watch.disconnect();
+      closed?.();
+    };
+  });
 </script>
 
-<section class="region" role="status" aria-live="polite">
-  {#each shownToasts() as t (t.id)}
+<!-- A message that was read out in a sheet is not read again when the sheet closes and the page shows it. -->
+<section bind:this={region} class="region" role="status" aria-live={shown.length && !shown.some(isNews) ? 'off' : 'polite'}>
+  {#each shown as t (t.id)}
     <div class="toast" class:error={t.kind === 'error'}>
       <span>{t.message}</span>
       {#if t.action}
