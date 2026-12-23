@@ -65,6 +65,7 @@ function minimalChore(over: Partial<ChoreDto> = {}): ChoreDto {
     dueState: 'dueToday',
     colorTier: 'due',
     nextDueAt: null,
+    nextDueOn: null,
     snoozedUntil: null,
     isSnoozed: false,
     isClaimStale: false,

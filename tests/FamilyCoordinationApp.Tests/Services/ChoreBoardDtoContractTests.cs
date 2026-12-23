@@ -56,6 +56,7 @@ public class ChoreBoardDtoContractTests
                 DueState: DueState.Overdue,
                 ColorTier: ColorTier.Overdue,
                 NextDueAt: new DateTime(2026, 5, 28, 5, 0, 0, DateTimeKind.Utc),
+                NextDueOn: new DateOnly(2026, 5, 28),
                 SnoozedUntil: null,
                 IsSnoozed: false,
                 IsClaimStale: true,
@@ -90,6 +91,7 @@ public class ChoreBoardDtoContractTests
                 DueState: DueState.DueToday,
                 ColorTier: ColorTier.Due,
                 NextDueAt: new DateTime(2026, 5, 30, 5, 0, 0, DateTimeKind.Utc),
+                NextDueOn: new DateOnly(2026, 5, 30),
                 SnoozedUntil: null,
                 IsSnoozed: false,
                 IsClaimStale: false,
@@ -121,6 +123,7 @@ public class ChoreBoardDtoContractTests
                 DueState: DueState.Scheduled,
                 ColorTier: ColorTier.Fresh,
                 NextDueAt: new DateTime(2026, 6, 2, 5, 0, 0, DateTimeKind.Utc),
+                NextDueOn: new DateOnly(2026, 6, 2),
                 SnoozedUntil: new DateOnly(2026, 7, 1),
                 IsSnoozed: true,
                 IsClaimStale: false,
@@ -152,6 +155,7 @@ public class ChoreBoardDtoContractTests
                 DueState: DueState.NotDue,
                 ColorTier: ColorTier.Mid,
                 NextDueAt: null,
+                NextDueOn: null,
                 SnoozedUntil: null,
                 IsSnoozed: false,
                 IsClaimStale: false,
@@ -185,6 +189,7 @@ public class ChoreBoardDtoContractTests
                 DueState: DueState.NotDue,
                 ColorTier: ColorTier.Fresh,
                 NextDueAt: new DateTime(2026, 6, 20, 5, 0, 0, DateTimeKind.Utc),
+                NextDueOn: new DateOnly(2026, 6, 20),
                 SnoozedUntil: null,
                 IsSnoozed: false,
                 IsClaimStale: false,
@@ -298,7 +303,7 @@ public class ChoreBoardDtoContractTests
         var firstChore = root["chores"]!.AsArray()[0]!.AsObject();
         firstChore.Select(kvp => kvp.Key).Should().BeEquivalentTo(
             "id", "name", "icon", "description", "roomIds", "recurrenceMode", "intervalDays", "daysOfWeek", "anchorDate",
-            "dueState", "colorTier", "nextDueAt", "snoozedUntil", "isSnoozed",
+            "dueState", "colorTier", "nextDueAt", "nextDueOn", "snoozedUntil", "isSnoozed",
             "isClaimStale", "effortTier", "effortPoints", "ownerUserId", "assigneeUserId", "assignmentKind",
             "claimedAt", "lastCompletedAt", "photoPath", "version",
             "requiredCount", "completedCount", "roster", "subtasks");

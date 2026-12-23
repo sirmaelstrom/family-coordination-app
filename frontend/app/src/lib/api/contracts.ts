@@ -126,6 +126,7 @@ const choreBoard = objectOf({
       dueState: oneOf(...WIRE_ENUMS.DueState),
       colorTier: oneOf(...WIRE_ENUMS.ColorTier),
       nextDueAt: nullable(str),
+      nextDueOn: nullable(str),
       snoozedUntil: nullable(str),
       isSnoozed: bool,
       isClaimStale: bool,

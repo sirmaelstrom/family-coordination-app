@@ -140,7 +140,7 @@ public class ChoreHistoryService(
 
         // Window lower bound = the local Monday of the oldest trend week (mirrors ChoreRecapService). All reads
         // are bounded to this so the scan is O(weeks of data), not O(all history) — M2.
-        var oldestWeekStartUtc = ChoreEquityCalculator.WeekStartUtc(asOf.AddDays(-7 * (weeks - 1)), tz);
+        var oldestWeekStartUtc = ChoreEquityCalculator.WeekStartUtc(asOf, tz, weeksBack: weeks - 1);
 
         await using var context = await dbFactory.CreateDbContextAsync(ct);
 
@@ -204,13 +204,13 @@ public class ChoreHistoryService(
         var projectionCompletionRows = await context.ChoreCompletions
             .AsNoTracking()
             .Where(c => c.CompletedAt >= projectionReadStartUtc)
-            .Select(c => new { c.ChoreId, c.CompletedAt })
+            .Select(c => new { c.ChoreId, c.CompletedByUserId, c.CompletedAt })
             .ToListAsync(ct);
-        var doneDatesByChore = projectionCompletionRows
+        var doneRowsByChore = projectionCompletionRows
             .GroupBy(r => r.ChoreId)
             .ToDictionary(
                 g => g.Key,
-                g => g.Select(r => ChoreStatusCalculator.LocalDate(r.CompletedAt, tz)).OrderBy(d => d).ToList());
+                g => g.Select(r => (r.CompletedByUserId, r.CompletedAt)).ToList());
 
         // Snooze log (WP-03): the accurate snoozed-vs-slipped reason for each ghost/gone-quiet chore comes from
         // the ChoreSnoozeEvent stream, not current state. Two bounded reads (M2 exception b):
@@ -255,7 +255,7 @@ public class ChoreHistoryService(
         var milestones = BuildMilestones(weeksResult, firstEverByChore, choreById, oldestWeekStartUtc, asOf);
         var keptMoments = BuildKeptMoments(completions, choreById);
         var whatGotTended = BuildWhatGotTended(completions, membershipsByChore, roomNameById);
-        var (ghosts, goneQuiet) = BuildProjection(activeChores, doneDatesByChore, snoozeByChore, oldestWeekStartUtc, asOf);
+        var (ghosts, goneQuiet) = BuildProjection(activeChores, doneRowsByChore, snoozeByChore, oldestWeekStartUtc, asOf);
 
         return new ChoreHistoryResult(
             WindowStartLocal: LocalIsoDate(oldestWeekStartUtc),
@@ -280,7 +280,7 @@ public class ChoreHistoryService(
 
     private (IReadOnlyList<HistoryGhost> Ghosts, IReadOnlyList<HistoryGoneQuiet> GoneQuiet) BuildProjection(
         IReadOnlyList<Chore> activeChores,
-        IReadOnlyDictionary<int, List<DateOnly>> doneDatesByChore,
+        IReadOnlyDictionary<int, List<(int UserId, DateTime At)>> doneRowsByChore,
         IReadOnlyDictionary<int, ChoreSnoozeState> snoozeByChore,
         DateTime oldestWeekStartUtc,
         DateTime asOf)
@@ -306,15 +306,19 @@ public class ChoreHistoryService(
             var choreCreated = ChoreStatusCalculator.LocalDate(chore.CreatedAt, tz);
             var windowStart = choreCreated > aggWindowStart ? choreCreated : aggWindowStart;
 
-            var beats = ProjectBeats(snap, windowStart, today, tz);
+            // Match a little before the window too, so a completion just before it stays with its own beat.
+            // Never before the chore existed: such a beat would use up the first completion.
+            var matchStart = windowStart.AddDays(-MaxBackToleranceDays);
+            var allBeats = ProjectBeats(snap, matchStart > choreCreated ? matchStart : choreCreated, today, tz);
+            var beats = allBeats.Where(b => b >= windowStart).ToList();
             if (beats.Count == 0)
             {
                 continue;
             }
 
-            var doneDates = doneDatesByChore.TryGetValue(chore.ChoreId, out var d) ? d : new List<DateOnly>();
+            var doneDates = DoneDates(chore, doneRowsByChore.GetValueOrDefault(chore.ChoreId) ?? [], tz);
             var (back, fwd) = ToleranceFor(snap);
-            var (_, missed) = Match(beats, doneDates, back, fwd);
+            var missed = Match(allBeats, doneDates, back, fwd).Missed.Where(b => b >= windowStart).ToList();
 
             snoozeByChore.TryGetValue(chore.ChoreId, out var snoozeState);
 
@@ -433,8 +437,59 @@ public class ChoreHistoryService(
     }
 
     /// <summary>
-    /// Greedily match beats to completions: each beat claims the NEAREST not-yet-consumed completion whose local
-    /// date is within <c>[beat − backTol, beat + fwdTol]</c> (ties → the earlier completion); a completion is
+    /// The local dates on which the chore was really finished, oldest first. A multi-person chore writes one row
+    /// per person, so its rows are walked back from the last finish, one date per <c>RequiredCount</c> different
+    /// people; rows after the last finish are an unfinished turn. One person can do only one part of a turn, so meeting
+    /// the same person again starts an earlier turn, from when the chore needed fewer people. A Flexible chore's beats
+    /// all follow its last finish, so no completion can keep one.
+    /// </summary>
+    private static List<DateOnly> DoneDates(Chore chore, IReadOnlyList<(int UserId, DateTime At)> rows, TimeZoneInfo tz)
+    {
+        if (chore.RecurrenceMode == RecurrenceMode.Flexible)
+        {
+            return [];
+        }
+
+        var dates = new List<DateOnly>();
+        if (chore.RequiredCount <= 1)
+        {
+            dates.AddRange(rows.Select(r => ChoreStatusCalculator.LocalDate(r.At, tz)));
+        }
+        else
+        {
+            var people = new HashSet<int>();
+            var finishedAt = DateTime.MaxValue;
+            foreach (var at in rows.Where(r => r.At <= chore.LastCompletedAt).GroupBy(r => r.At).OrderByDescending(g => g.Key))
+            {
+                if (people.Count > 0 && at.Any(r => people.Contains(r.UserId)))
+                {
+                    dates.Add(ChoreStatusCalculator.LocalDate(finishedAt, tz));
+                    people.Clear();
+                }
+                if (people.Count == 0)
+                {
+                    finishedAt = at.Key;
+                }
+                people.UnionWith(at.Select(r => r.UserId));
+                if (people.Count >= chore.RequiredCount)
+                {
+                    dates.Add(ChoreStatusCalculator.LocalDate(finishedAt, tz));
+                    people.Clear();
+                }
+            }
+            if (people.Count > 0)
+            {
+                dates.Add(ChoreStatusCalculator.LocalDate(finishedAt, tz)); // every row up to the last finish is part of a finished turn
+            }
+        }
+        dates.Sort();
+        return dates;
+    }
+
+    /// <summary>
+    /// Match beats to completions. A completion ON a beat's day always belongs to that beat. Each beat left over
+    /// then claims the NEAREST not-yet-consumed completion whose local date is within
+    /// <c>[beat − backTol, beat + fwdTol]</c> (ties → the earlier completion); a completion is
     /// consumed by at most one beat. Unmatched beats are missed. Deliberately does NOT collapse the way the live
     /// board does (MN6) — the history surface shows every missed beat. <c>internal</c> for direct unit testing.
     /// </summary>
@@ -444,8 +499,18 @@ public class ChoreHistoryService(
         var kept = new List<DateOnly>();
         var missed = new List<DateOnly>();
         var used = new bool[doneDates.Count];
+        var onTheDay = new HashSet<DateOnly>();
+        for (var i = 0; i < doneDates.Count; i++)
+        {
+            used[i] = beats.Contains(doneDates[i]) && onTheDay.Add(doneDates[i]);
+        }
         foreach (var beat in beats)
         {
+            if (onTheDay.Contains(beat))
+            {
+                kept.Add(beat);
+                continue;
+            }
             var bestIdx = -1;
             var bestDist = int.MaxValue;
             for (var i = 0; i < doneDates.Count; i++)
@@ -694,7 +759,7 @@ public class ChoreHistoryService(
         // Oldest → newest; index 0 is the oldest week, the last index (k == 0) is the current week.
         for (var k = weeks - 1; k >= 0; k--)
         {
-            var weekStartUtc = ChoreEquityCalculator.WeekStartUtc(now.AddDays(-7 * k), tz);
+            var weekStartUtc = ChoreEquityCalculator.WeekStartUtc(now, tz, weeksBack: k);
             byWeekStart.TryGetValue(weekStartUtc, out var bucket);
             result[weeks - 1 - k] = (weekStartUtc, bucket ?? new List<ChoreCompletion>());
         }

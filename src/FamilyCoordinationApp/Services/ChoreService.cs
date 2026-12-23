@@ -100,6 +100,10 @@ public class ChoreService(
 
                 context.Chores.Add(chore);
                 AppendEvent(context, chore, ChoreEventType.Created, actorUserId, targetUserId: null, now);
+                if (chore.SnoozedUntil is { } firstDue)
+                {
+                    AppendSnoozeEvent(context, chore, actorUserId, firstDue, now); // or Look back calls the days before it missed
+                }
 
                 // Multi-person named roster seed (D8): one Assigned event per member (validated, deduped). The
                 // events save in the SAME transaction as the chore, so the (HouseholdId, ChoreId) FK resolves.
@@ -123,7 +127,7 @@ public class ChoreService(
             });
     }
 
-    public async Task<Chore> UpdateChoreAsync(int householdId, int choreId, UpdateChoreCommand cmd, uint version, CancellationToken cancellationToken = default)
+    public async Task<Chore> UpdateChoreAsync(int householdId, int choreId, UpdateChoreCommand cmd, uint version, CancellationToken cancellationToken = default, int? actorUserId = null)
     {
         ValidateName(cmd.Name);
         ValidateRecurrence(cmd.RecurrenceMode, cmd.IntervalDays, cmd.DaysOfWeek, cmd.DayOfMonth);
@@ -132,6 +136,7 @@ public class ChoreService(
         await using var context = await dbFactory.CreateDbContextAsync(cancellationToken);
         var chore = await LoadChoreAsync(context, householdId, choreId, cancellationToken);
         var previousRequiredCount = chore.RequiredCount;
+        var previousFloor = chore.SnoozedUntil;
 
         // A non-null owner must be a member (M1), checked before the photo delete below so a rejected edit
         // leaves the chore's photo on disk. A NEW owner must also be enabled; an unchanged one is not re-judged,
@@ -170,6 +175,10 @@ public class ChoreService(
         chore.AnchorDate = cmd.AnchorDate;
         chore.DaysOfWeek = cmd.DaysOfWeek;
         chore.DayOfMonth = cmd.DayOfMonth;
+        if (chore.SnoozedUntil != cmd.SnoozedUntil)
+        {
+            AppendSnoozeEvent(context, chore, actorUserId ?? chore.EnteredByUserId, cmd.SnoozedUntil, UtcNow());
+        }
         chore.SnoozedUntil = cmd.SnoozedUntil;   // edit-sheet "next due" (omitting this silently drops it on save)
         chore.EffortTier = cmd.EffortTier;
         chore.EffortPoints = ChoreEffort.PointsFor(cmd.EffortTier);
@@ -192,6 +201,29 @@ public class ChoreService(
             // N → 1: back to single-person; clear the (already-None) trio to the pile. Dormant participation
             // events are simply ignored by the X=1 read path (D3).
             ClearToPile(chore);
+        }
+
+        // Fewer people needed than before: if that many have already done their part, the turn is finished. Without
+        // this it stays due, and the people who did it can't finish it ("You've already marked your part").
+        if (cmd.RequiredCount < previousRequiredCount)
+        {
+            var parts = (await context.ChoreCompletions.Where(cc => cc.ChoreId == choreId).ToListAsync(cancellationToken))
+                .Where(cc => chore.LastCompletedAt is null || cc.CompletedAt > chore.LastCompletedAt)
+                .ToList();
+            if (ChoreCompletionProgress.IsSatisfied(ChoreCompletionProgress.DistinctContributorsSince(parts, chore.LastCompletedAt).Count, cmd.RequiredCount))
+            {
+                var last = parts.MaxBy(cc => cc.CompletedAt)!;
+                var newFloor = cmd.SnoozedUntil != previousFloor;
+                if (newFloor)
+                {
+                    chore.SnoozedUntil = null; // logged above; don't log it as cleared
+                }
+                await AdvanceSatisfiedAsync(context, chore, last.CompletedByUserId, last.CompletedAt, UtcNow(), cancellationToken);
+                if (newFloor)
+                {
+                    chore.SnoozedUntil = cmd.SnoozedUntil; // a new date picked in this same edit still counts
+                }
+            }
         }
 
         await context.SaveWithConcurrencyAsync(chore, version, cancellationToken);
@@ -400,53 +432,7 @@ public class ChoreService(
 
         if (ChoreCompletionProgress.IsSatisfied(newDistinctCount, chore.RequiredCount))
         {
-            // SATISFYING completion — run the existing advance logic UNCHANGED.
-            chore.LastCompletedAt = now;
-
-            // Clear any snooze floor on a satisfying completion (D9) — BEFORE the OneOff-vs-recurring fork so it
-            // applies to ALL modes (a OneOff completion clears it too). MN3: ONLY a satisfying completion clears
-            // it; snooze expiry never does. Log the clear in the append-only snooze history (Phase 15), but ONLY
-            // when there was an actual floor to clear — else every satisfying completion would spam a no-op clear.
-            if (chore.SnoozedUntil is not null)
-            {
-                AppendSnoozeEvent(context, chore, actorUserId, snoozedUntil: null, now);
-            }
-            chore.SnoozedUntil = null;
-
-            if (chore.RecurrenceMode == RecurrenceMode.OneOff)
-            {
-                // OneOff: lifecycle terminates. The board (WP-05) excludes Done chores.
-                chore.Status = ChoreStatus.Done;
-            }
-            // Flexible/Fixed: recurrence advance is DERIVED, not stored. Flexible decays off the new
-            // LastCompletedAt; Fixed derives the next slot from the unchanged AnchorDate/cadence — we mutate
-            // NO recurrence field here (do not rewrite AnchorDate). The calculator owns the next-due derivation.
-
-            // Post-completion assignment: a recurring chore held by a self-claim returns to the pile so it is
-            // up-for-grabs again; a deliberately-Assigned chore keeps its sticky assignee.
-            if (chore.RecurrenceMode != RecurrenceMode.OneOff && chore.AssignmentKind == AssignmentKind.Claimed)
-            {
-                ClearToPile(chore);
-            }
-
-            // Phase-14 checklist reset: each occurrence of a recurring chore gets a fresh checklist, so on the
-            // SATISFYING completion we clear every checked subtask back to IsDone=false. OneOff is skipped (its
-            // lifecycle terminates). These updates ride the SAME SaveWithConcurrencyAsync below — no separate
-            // save, and Chore.Version is untouched (subtasks are versionless / last-write-wins).
-            if (chore.RecurrenceMode != RecurrenceMode.OneOff)
-            {
-                var doneSubtasks = await context.ChoreSubtasks
-                    .Where(s => s.ChoreId == choreId && s.IsDone)
-                    .ToListAsync(cancellationToken);
-                foreach (var subtask in doneSubtasks)
-                {
-                    // A fresh occurrence ⇒ clear the done flag AND the "who ticked it" actor stamp
-                    // (per-occurrence invariant: actor non-null IFF IsDone==true).
-                    subtask.IsDone = false;
-                    subtask.CompletedByUserId = null;
-                    subtask.CompletedAt = null;
-                }
-            }
+            await AdvanceSatisfiedAsync(context, chore, actorUserId, now, now, cancellationToken);
         }
         // Else (partial): leave LastCompletedAt, Status, and the assignment trio untouched (D4) — only the
         // ChoreCompletion rows + LastContributionAt above were written.
@@ -456,6 +442,60 @@ public class ChoreService(
             "Chore {ChoreId} contribution by user {UserId} (+{New} contributor(s), {Distinct} of {Required}) (household {HouseholdId})",
             choreId, actorUserId, newContributors.Count, newDistinctCount, chore.RequiredCount, householdId);
         return chore;
+    }
+
+    /// <summary>
+    /// The turn was finished at <paramref name="finishedAt"/>: stamp it, clear the snooze (logged at
+    /// <paramref name="now"/>, or a snooze set since the finish would still read as running), and reset for the next one.
+    /// </summary>
+    private static async Task AdvanceSatisfiedAsync(ApplicationDbContext context, Chore chore, int actorUserId, DateTime finishedAt, DateTime now, CancellationToken cancellationToken)
+    {
+        chore.LastCompletedAt = finishedAt;
+
+        // Clear any snooze floor on a satisfying completion (D9) — BEFORE the OneOff-vs-recurring fork so it
+        // applies to ALL modes (a OneOff completion clears it too). MN3: ONLY a satisfying completion clears
+        // it; snooze expiry never does. Log the clear in the append-only snooze history (Phase 15), but ONLY
+        // when there was an actual floor to clear — else every satisfying completion would spam a no-op clear.
+        if (chore.SnoozedUntil is not null)
+        {
+            AppendSnoozeEvent(context, chore, actorUserId, snoozedUntil: null, now);
+        }
+        chore.SnoozedUntil = null;
+
+        if (chore.RecurrenceMode == RecurrenceMode.OneOff)
+        {
+            // OneOff: lifecycle terminates. The board (WP-05) excludes Done chores.
+            chore.Status = ChoreStatus.Done;
+        }
+        // Flexible/Fixed: recurrence advance is DERIVED, not stored. Flexible decays off the new
+        // LastCompletedAt; Fixed derives the next slot from the unchanged AnchorDate/cadence — we mutate
+        // NO recurrence field here (do not rewrite AnchorDate). The calculator owns the next-due derivation.
+
+        // Post-completion assignment: a recurring chore held by a self-claim returns to the pile so it is
+        // up-for-grabs again; a deliberately-Assigned chore keeps its sticky assignee.
+        if (chore.RecurrenceMode != RecurrenceMode.OneOff && chore.AssignmentKind == AssignmentKind.Claimed)
+        {
+            ClearToPile(chore);
+        }
+
+        // Phase-14 checklist reset: each occurrence of a recurring chore gets a fresh checklist, so on the
+        // SATISFYING completion we clear every checked subtask back to IsDone=false. OneOff is skipped (its
+        // lifecycle terminates). These updates ride the SAME SaveWithConcurrencyAsync below — no separate
+        // save, and Chore.Version is untouched (subtasks are versionless / last-write-wins).
+        if (chore.RecurrenceMode != RecurrenceMode.OneOff)
+        {
+            var doneSubtasks = await context.ChoreSubtasks
+                .Where(s => s.ChoreId == chore.ChoreId && s.IsDone)
+                .ToListAsync(cancellationToken);
+            foreach (var subtask in doneSubtasks)
+            {
+                // A fresh occurrence ⇒ clear the done flag AND the "who ticked it" actor stamp
+                // (per-occurrence invariant: actor non-null IFF IsDone==true).
+                subtask.IsDone = false;
+                subtask.CompletedByUserId = null;
+                subtask.CompletedAt = null;
+            }
+        }
     }
 
     public async Task<Chore> SnoozeAsync(int householdId, int choreId, int actorUserId, DateOnly? until, uint version, CancellationToken cancellationToken = default)
@@ -725,11 +765,19 @@ public class ChoreService(
     /// <c>DaysOfWeek</c>. A <c>DayOfMonth</c>-only recurrence is rejected (D4-B — monthly-on-day deferred,
     /// E5 ceiling). OneOff has no cadence requirement.
     /// </summary>
+    private const int MaxIntervalDays = 3650;
+
     private static void ValidateRecurrence(RecurrenceMode mode, int? intervalDays, ChoreDaysOfWeek? daysOfWeek, int? dayOfMonth)
     {
         if (mode == RecurrenceMode.OneOff)
         {
             return;
+        }
+
+        // A longer repeat can put the next due date past year 9999, and then the board cannot load for anyone.
+        if (intervalDays > MaxIntervalDays)
+        {
+            throw new ChoreValidationException($"A chore can repeat every {MaxIntervalDays} days at most.");
         }
 
         var hasInterval = intervalDays is { } days && days > 0;

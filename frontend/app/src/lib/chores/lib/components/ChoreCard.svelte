@@ -163,8 +163,8 @@
   let recurrenceHint = $derived(RECURRENCE_HINT[chore.recurrenceMode]);
 
   // ── Display-only date formatting (safe: full ISO-8601 UTC strings) ───────
-  // NEVER `new Date('YYYY-MM-DD')`. nextDueAt / lastCompletedAt are full
-  // ISO-8601 timestamps with a Z suffix, so `new Date(iso)` is locale-safe.
+  // NEVER `new Date('YYYY-MM-DD')`. lastCompletedAt is a moment, shown in the
+  // viewer's zone; the due day is the household's calendar date (formatDate).
   function formatDay(iso: string | null): string | null {
     if (!iso) return null;
     const d = new Date(iso);
@@ -172,7 +172,14 @@
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
-  let nextDueLabel = $derived(formatDay(chore.nextDueAt));
+  /** "Jun 12" from a "YYYY-MM-DD": built from its parts and read back in UTC, so the viewer's zone can't move it. */
+  function formatDate(date: string | null): string | null {
+    if (!date) return null;
+    const [y, m, d] = date.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  let nextDueLabel = $derived(formatDate(chore.nextDueOn));
   let lastDoneLabel = $derived(formatDay(chore.lastCompletedAt));
 
   function nameOf(userId: number | null, displayName: string | null): string {

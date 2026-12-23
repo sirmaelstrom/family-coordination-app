@@ -52,7 +52,8 @@
           "completedByUserId": null,
           "completedAt": null
         }
-      ]
+      ],
+      "nextDueOn": "2026-05-28"
     },
     {
       "id": 2,
@@ -89,7 +90,8 @@
           "state": "assigned"
         }
       ],
-      "subtasks": []
+      "subtasks": [],
+      "nextDueOn": "2026-05-30"
     },
     {
       "id": 3,
@@ -128,7 +130,8 @@
           "state": "in"
         }
       ],
-      "subtasks": []
+      "subtasks": [],
+      "nextDueOn": "2026-06-02"
     },
     {
       "id": 4,
@@ -163,7 +166,8 @@
           "state": "in"
         }
       ],
-      "subtasks": []
+      "subtasks": [],
+      "nextDueOn": null
     },
     {
       "id": 5,
@@ -201,7 +205,8 @@
           "state": "in"
         }
       ],
-      "subtasks": []
+      "subtasks": [],
+      "nextDueOn": "2026-06-20"
     }
   ],
   "rooms": [

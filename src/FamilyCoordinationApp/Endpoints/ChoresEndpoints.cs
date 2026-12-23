@@ -141,7 +141,10 @@ public static class ChoresEndpoints
         // endpoint (ResolveSnooze). Resolve today in the household tz (MN4 — never client date math).
         var today = clock.Today(caller.HouseholdId);
         var (floorOk, floorError) = ValidateFloor(req.SnoozedUntil, today);
-        if (!floorOk) return Results.BadRequest(new { message = floorError });
+        if (!floorOk && !await IsStoredFloorAsync(dbFactory, choreId, req.SnoozedUntil, ct))
+        {
+            return Results.BadRequest(new { message = floorError });
+        }
 
         if (!ImagePathPolicy.TryNormalize(req.PhotoPath, caller.HouseholdId, out var photoPath))
         {
@@ -149,8 +152,19 @@ public static class ChoresEndpoints
         }
         req = req with { PhotoPath = photoPath };
 
-        var chore = await svc.UpdateChoreAsync(caller.HouseholdId, choreId, req.ToCommand(), req.Version, ct);
+        var chore = await svc.UpdateChoreAsync(caller.HouseholdId, choreId, req.ToCommand(), req.Version, ct, caller.UserId);
         return Results.Ok(await Project(boardService, chore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="floor"/> is the date already stored on the chore. A snooze that has run out still
+    /// marks the turn it skipped, so an edit that leaves it alone sends it back and must not be refused.
+    /// </summary>
+    private static async Task<bool> IsStoredFloorAsync(
+        IDbContextFactory<ApplicationDbContext> dbFactory, int choreId, DateOnly? floor, CancellationToken ct)
+    {
+        await using var context = await dbFactory.CreateDbContextAsync(ct);
+        return await context.Chores.AnyAsync(c => c.ChoreId == choreId && c.SnoozedUntil == floor, ct);
     }
 
     private static async Task<IResult> DeleteChore(
@@ -324,9 +338,9 @@ public static class ChoresEndpoints
     /// (<c>IsSnoozed</c> computes false ⇒ no chip) yet, for a Fixed chore, enough to silently skip a slot
     /// (the skip rule keys on <c>SnoozedUntil &gt; slot</c>, not on the snooze being active). <c>null</c> ⇒ ok
     /// (no floor / cleared). Extracted <c>internal static</c> so it is unit-testable without a
-    /// WebApplicationFactory (mirrors <see cref="ResolveSnooze"/>, P3). The island never re-sends an expired
-    /// floor (its "next due" field pre-fills only when <c>isSnoozed</c>), so this rejects only a genuinely
-    /// new non-future value, never an unrelated edit preserving an already-passed floor.
+    /// WebApplicationFactory (mirrors <see cref="ResolveSnooze"/>, P3). An edit may
+    /// send back the floor already stored, even when it has passed (<see cref="IsStoredFloorAsync"/>), so this
+    /// rejects only a genuinely new non-future value.
     /// </summary>
     internal static (bool Ok, string? Error) ValidateFloor(DateOnly? floor, DateOnly today)
         => floor is { } f && f <= today

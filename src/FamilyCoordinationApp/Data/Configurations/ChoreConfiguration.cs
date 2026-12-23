@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using FamilyCoordinationApp.Data.Entities;
 
 namespace FamilyCoordinationApp.Data.Configurations;
@@ -33,8 +34,12 @@ public class ChoreConfiguration : IEntityTypeConfiguration<Chore>
             .HasConversion<string>()
             .HasMaxLength(FieldLengths.Chore.RecurrenceMode);
 
+        // Stored without spaces: all seven names are then 56 characters. "Sunday, Monday, …" is 62, which this
+        // column refuses, so a chore for every day could not be saved. Rows written with spaces still read.
         builder.Property(c => c.DaysOfWeek)
-            .HasConversion<string>()
+            .HasConversion(new ValueConverter<ChoreDaysOfWeek, string>(
+                days => days.ToString().Replace(" ", ""),
+                text => Enum.Parse<ChoreDaysOfWeek>(text)))
             .HasMaxLength(FieldLengths.Chore.DaysOfWeek);
 
         builder.Property(c => c.EffortTier)

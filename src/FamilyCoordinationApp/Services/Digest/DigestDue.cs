@@ -43,7 +43,11 @@ internal static class DigestDue
             localSend = localSend.AddHours(1);
         }
 
-        return TimeZoneInfo.ConvertTimeToUtc(localSend, tz); // ambiguous (fall-back) times resolve fine
+        // Fall-back: the hour happens twice and ConvertTimeToUtc picks the second. The window opens at the first,
+        // or a digest sent in the first hour would count as last week's and go out again in the second.
+        return tz.IsAmbiguousTime(localSend)
+            ? DateTime.SpecifyKind(localSend - tz.GetAmbiguousTimeOffsets(localSend).Max(), DateTimeKind.Utc)
+            : TimeZoneInfo.ConvertTimeToUtc(localSend, tz);
     }
 
     /// <summary>

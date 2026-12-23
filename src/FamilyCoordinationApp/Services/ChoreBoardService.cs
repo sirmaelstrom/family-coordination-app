@@ -123,7 +123,7 @@ public class ChoreBoardService(
                 }
                 var subtasks = subtasksByChore.GetValueOrDefault(p.Chore.ChoreId) ?? [];
                 var roomIds = membershipsByChore.GetValueOrDefault(p.Chore.ChoreId) ?? [];
-                return ToDto(p.Chore, p.Dueness, p.IsClaimStale, roomIds, roster, completedCount, subtasks);
+                return ToDto(p.Chore, p.Dueness, p.IsClaimStale, roomIds, roster, completedCount, subtasks, timeZone);
             })
             .ToList();
 
@@ -196,7 +196,7 @@ public class ChoreBoardService(
         {
             var snapshot = new ChoreRecurrenceSnapshot(
                 c.RecurrenceMode, c.IntervalDays, c.AnchorDate, c.DaysOfWeek, c.DayOfMonth,
-                c.LastCompletedAt, c.SnoozedUntil);
+                ChoreRecurrenceSnapshot.LastDone(c.RecurrenceMode, ChoreStatus.Active, c.LastCompletedAt), c.SnoozedUntil);
             var dueness = calculator.Compute(snapshot, asOf, timeZone);
 
             if (dueness.DueState == DueState.Overdue)
@@ -249,7 +249,7 @@ public class ChoreBoardService(
         var subtasks = (chore.Subtasks ?? [])
             .OrderBy(s => s.SortOrder).ThenBy(s => s.SubtaskId)
             .Select(s => new ChoreSubtaskDto(s.SubtaskId, s.Title, s.IsDone, s.SortOrder, s.CompletedByUserId, s.CompletedAt)).ToList();
-        return ToDto(chore, dueness, isClaimStale, roomIds, roster, completedCount: 0, subtasks);
+        return ToDto(chore, dueness, isClaimStale, roomIds, roster, completedCount: 0, subtasks, timeZone);
     }
 
     // ------------------------------------------------------------------ roster inputs
@@ -294,7 +294,8 @@ public class ChoreBoardService(
         IReadOnlyList<int> roomIds,
         IReadOnlyList<RosterMemberDto> roster,
         int completedCount,
-        IReadOnlyList<ChoreSubtaskDto> subtasks) => new(
+        IReadOnlyList<ChoreSubtaskDto> subtasks,
+        TimeZoneInfo tz) => new(
         chore.ChoreId,
         chore.Name,
         chore.Icon,
@@ -322,7 +323,8 @@ public class ChoreBoardService(
         chore.RequiredCount,
         completedCount,
         roster,
-        subtasks);
+        subtasks,
+        dueness.NextDueAt is { } due ? ChoreStatusCalculator.LocalDate(due, tz) : null);
 
     /// <summary>
     /// Synthesize the uniform <c>roster[]</c> for a single-person (X=1) chore from the assignment trio (D3),

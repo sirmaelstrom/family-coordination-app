@@ -8,6 +8,33 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
+ * The next-due date an edit of a repeating chore sends. The field is blank once a snooze has run out, but that
+ * date still marks the turn it skipped: sending null would bring the skipped turn back as overdue. So a blank
+ * field clears only a snooze that is still running.
+ */
+export function nextDueToSave(
+  chore: { isSnoozed: boolean; snoozedUntil: string | null },
+  field: string,
+): string | null {
+  if (field) return field;
+  return chore.isSnoozed ? null : chore.snoozedUntil;
+}
+
+/**
+ * The snooze an edit of a "Just once" chore sends. Its due date is the snooze date when there is one, so a newly
+ * picked due date clears it, and so does a run-out snooze left over from when the chore repeated: kept, it would
+ * make a chore saved with no date overdue at once.
+ */
+export function onceSnoozeToSave(
+  chore: { recurrenceMode: string; anchorDate: string | null; isSnoozed: boolean; snoozedUntil: string | null },
+  dueDate: string,
+): string | null {
+  if (dueDate !== (chore.anchorDate ?? '')) return null;
+  if (chore.recurrenceMode !== 'OneOff' && !chore.isSnoozed) return null;
+  return chore.snoozedUntil;
+}
+
+/**
  * Local today + 1, formatted "YYYY-MM-DD", for a date input's `min`. Built from
  * LOCAL date PARTS — never `new Date('YYYY-MM-DD')` and never a UTC ISO slice
  * (`toISOString().slice(0,10)`), either of which shifts the day backward in a

@@ -95,7 +95,10 @@ public sealed record ChoreDto(
     IReadOnlyList<RosterMemberDto> Roster, // named roster + per-member state; [] = open / single-person unassigned
                                            // Lightweight per-chore checklist (Phase 14); a momentum aid that never gates completion; resets on a
                                            // recurring chore's satisfying completion. Last field ⇒ serializes after `roster` (matches the fixture).
-    IReadOnlyList<ChoreSubtaskDto> Subtasks
+    IReadOnlyList<ChoreSubtaskDto> Subtasks,
+    // NextDueAt as the household's own calendar date. The card shows THIS: NextDueAt is household midnight, which
+    // is still the day before on a phone set to a time zone further west.
+    DateOnly? NextDueOn = null
     );
 
 /// <summary>
