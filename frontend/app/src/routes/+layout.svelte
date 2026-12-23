@@ -1,55 +1,93 @@
 <script lang="ts">
-  // The real app shell. Renders the chrome (Header / Nav / MobileBottomNav /
-  // Footer) around every route, plus the canonical shared Toasts region and the
-  // single send-feedback dialog instance. Boots
-  // the canonical session store (fetches /api/me once) and the theme store on
-  // mount. ssr=false (see +layout.ts) so this all runs client-side.
-  import { onMount } from 'svelte';
+  // The app shell: the desktop's top bar, the phone's dock, the shared toasts and the one send-feedback dialog.
+  // Boots the canonical session store (fetches /api/me once) and the theme store on mount. ssr=false (see
+  // +layout.ts) so this all runs client-side.
+  import { onMount, untrack } from 'svelte';
   import '#lib/styles/app.css';
+  import { onNavigate } from '$app/navigation';
+  import { page } from '$app/state';
   import { session } from '#lib/session.svelte.ts';
   import { theme } from '#lib/theme.svelte.ts';
-  import Header from '#lib/shell/Header.svelte';
-  import Nav from '#lib/shell/Nav.svelte';
-  import MobileBottomNav from '#lib/shell/MobileBottomNav.svelte';
+  import { startLiveness } from '#lib/liveness.ts';
+  import { trackKeyboard } from '#lib/tonight/screen.ts';
+  import { pulse } from '#lib/shell/pulse.svelte.ts';
+  import TopBar from '#lib/shell/TopBar.svelte';
+  import Dock from '#lib/shell/Dock.svelte';
   import Footer from '#lib/shell/Footer.svelte';
   import Toasts from '#lib/shared/Toasts.svelte';
   import FeedbackDialog from '#lib/shared/FeedbackDialog.svelte';
 
   let { children } = $props();
 
+  /** These draw their own full height, so the page footer stays out of them (its links are in More). */
+  const OWN_HEIGHT = new Set(['/meal-plan', '/recipes/[id]', '/shopping-list', '/shopping-list/[listId]']);
+  const ownHeight = $derived(OWN_HEIGHT.has(page.route.id ?? ''));
+  /** A recipe is a step inside the plan: it has its own way back, and the thumb's place goes to cooking. */
+  const inRecipe = $derived(page.route.id === '/recipes/[id]');
+
+  /** Messages stand clear of what a page keeps at its bottom edge: the week, the add bar. */
+  const lift = $derived(
+    page.route.id === '/meal-plan' ? '80px' : page.route.id?.startsWith('/shopping-list') && ownHeight ? '122px' : undefined,
+  );
+
   onMount(() => {
     theme.init();
     session.load();
+    const live = startLiveness(() => void pulse.refresh(), 60_000);
+    const keyboard = trackKeyboard();
+    return () => {
+      live.stop();
+      keyboard();
+    };
+  });
+
+  // A derived id: a step through days or an opened sheet is a navigation too, and changes nothing that is due.
+  const route = $derived(page.route.id);
+  let from: string | null = null;
+  $effect(() => {
+    const { userId } = session;
+    if (userId == null) return;
+    if (from === null) untrack(() => pulse.start(userId));
+    else if (from !== route) void pulse.leave(from);
+    from = route;
+  });
+
+  // Tonight's photo opens into its recipe and closes back into the week. Only between those two pages, only where
+  // the browser can, and never for someone who asked for less motion.
+  onNavigate((nav) => {
+    const ends = [nav.from?.route.id, nav.to?.route.id];
+    if (!(ends.includes('/meal-plan') && ends.includes('/recipes/[id]'))) return;
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    return new Promise((ready) => {
+      document.startViewTransition(async () => {
+        ready();
+        await nav.complete;
+      });
+    });
   });
 </script>
 
-<div class="sh-app">
-  <Header />
+<div class="app" class:in-recipe={inRecipe} style:--lift={lift}>
+  <div class="top"><TopBar /></div>
 
-  <div class="sh-body">
-    <div class="sh-sidebar">
-      <Nav />
+  <main data-testid="shell-main">
+    {#if session.status === 'error'}
+      <div class="load-error" role="alert">
+        Couldn't load your session{session.error ? `: ${session.error.replace(/\.$/, '')}` : ''}.
+        <button type="button" onclick={() => location.reload()}>Retry</button>
+      </div>
+    {/if}
+
+    <div class="content">
+      {@render children()}
     </div>
 
-    <main class="sh-main" data-testid="shell-main">
-      {#if session.status === 'error'}
-        <div class="sh-load-error" role="alert">
-          Couldn't load your session{session.error ? `: ${session.error}` : ''}.
-          <button type="button" onclick={() => location.reload()}>Retry</button>
-        </div>
-      {/if}
+    {#if !ownHeight}<Footer />{/if}
+  </main>
 
-      <div class="sh-content">
-        {@render children()}
-      </div>
-
-      <Footer />
-    </main>
-  </div>
-
-  <div class="sh-mobilenav">
-    <MobileBottomNav />
-  </div>
+  {#if !inRecipe}
+    <div class="bottom"><Dock /></div>
+  {/if}
 
   <Toasts />
 
@@ -58,34 +96,25 @@
 </div>
 
 <style>
-  .sh-app {
+  .app {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
+    min-height: 100dvh;
   }
-  .sh-body {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-  .sh-sidebar {
-    display: block;
-    flex-shrink: 0;
-  }
-  .sh-main {
+  main {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
   }
-  .sh-content {
+  .content {
     flex: 1;
     min-width: 0;
   }
-  .sh-mobilenav {
+  .bottom {
     display: none;
   }
-  .sh-load-error {
+  .load-error {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -94,9 +123,10 @@
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--color-error) 12%, transparent);
     color: var(--color-error);
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
   }
-  .sh-load-error button {
+  .load-error button {
+    min-height: 44px;
     font: inherit;
     font-weight: 600;
     border: none;
@@ -106,21 +136,27 @@
     text-decoration: underline;
   }
 
-  /* Mobile: drop the sidebar, show the bottom nav (fixed), pad content for it. */
-  @media (max-width: 960px) {
-    .sh-sidebar {
+  @media (max-width: 959.98px) {
+    :global(html) {
+      --dock-now: calc(var(--dock) + env(safe-area-inset-bottom, 0px));
+    }
+    :global(html[data-typing]) {
+      --dock-now: 0px;
+    }
+    :global(html[data-typing]) .bottom {
       display: none;
     }
-    .sh-mobilenav {
+    .top {
+      display: none;
+    }
+    .bottom {
       display: block;
       position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      inset: auto 0 0;
       z-index: 90;
     }
-    .sh-main {
-      padding-bottom: calc(var(--shell-mobile-nav-height, 56px) + env(safe-area-inset-bottom, 0px));
+    .app:not(.in-recipe) main {
+      padding-bottom: calc(var(--dock) + env(safe-area-inset-bottom, 0px));
     }
   }
 </style>

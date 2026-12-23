@@ -2,7 +2,6 @@ import type {
   MealPlanBoardDto,
   MealPlanEntryDto,
   MealRecipeSummaryDto,
-  RecipeDetailDto,
   MealType,
   RecipeType,
 } from './types';
@@ -93,11 +92,6 @@ export async function removeEntry(
 
 // ─── Recipes (picker search / quick-create / detail) ─────────────────────────
 
-/** Picker autocomplete. Empty `q` ⇒ all (matches the current MinCharacters=0). */
-export async function searchRecipes(q: string): Promise<MealRecipeSummaryDto[]> {
-  return apiGet<MealRecipeSummaryDto[]>(`${BASE}/recipes?q=${encodeURIComponent(q)}`);
-}
-
 /** Body for POST /recipes — quick-create a bare recipe (details added later). */
 export interface QuickCreateRecipeBody {
   name: string;
@@ -107,9 +101,4 @@ export interface QuickCreateRecipeBody {
 /** "New Recipe" tab → the created recipe summary (201). The caller then adds an entry with the new id. */
 export async function quickCreateRecipe(body: QuickCreateRecipeBody): Promise<MealRecipeSummaryDto> {
   return apiSend<MealRecipeSummaryDto>(`${BASE}/recipes`, 'POST', body);
-}
-
-/** Recipe-detail modal (read-only, lazy on view-click → keeps the board lean). */
-export async function getRecipeDetail(recipeId: number): Promise<RecipeDetailDto> {
-  return apiGet<RecipeDetailDto>(`${BASE}/recipes/${recipeId}`);
 }

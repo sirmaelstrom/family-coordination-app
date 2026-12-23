@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { backCloses } from './back-closes.svelte.ts';
+  import Toasts from './Toasts.svelte';
   // Canonical confirm dialog — the ONE copy every island route imports.
   //
   // Props are the UNION of all callers:
@@ -44,6 +46,9 @@
 
   let dialogEl: HTMLDialogElement | null = $state(null);
 
+  const id = $props.id();
+  backCloses(`confirm-${id}`, () => open, () => onCancel()); // a page has several of these
+
   const isDanger = $derived(tone === 'danger' || (tone === undefined && danger));
 
   $effect(() => {
@@ -54,92 +59,13 @@
 </script>
 
 <dialog bind:this={dialogEl} onclose={onCancel} class="sh-dialog">
-  <div class="sh-body">
+  <div>
     <h2>{title}</h2>
     <p>{message}</p>
-    <div class="sh-actions">
-      <button type="button" class="sh-btn-ghost" onclick={onCancel}>{cancelLabel}</button>
-      <button
-        type="button"
-        class="sh-btn-primary"
-        class:danger={isDanger}
-        onclick={onConfirm}
-      >
-        {confirmLabel}
-      </button>
+    <div class="ends">
+      <button type="button" class="b-text" onclick={onCancel}>{cancelLabel}</button>
+      <button type="button" class={isDanger ? 'b-danger' : 'b-now'} onclick={onConfirm}>{confirmLabel}</button>
     </div>
   </div>
+  <Toasts />
 </dialog>
-
-<style>
-  .sh-dialog {
-    position: fixed;
-    inset: 0;
-    margin: auto;
-    border: none;
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text);
-    padding: 0;
-    width: min(400px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    box-shadow: var(--shadow-4);
-  }
-  .sh-dialog::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .sh-body {
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  p {
-    margin: 0;
-    color: var(--color-text-muted);
-    line-height: 1.5;
-    font-size: 0.875rem;
-  }
-  .sh-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 8px;
-  }
-  .sh-btn-ghost,
-  .sh-btn-primary {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    border: none;
-    cursor: pointer;
-    min-height: 40px;
-    font-weight: 500;
-  }
-  .sh-btn-ghost {
-    background: transparent;
-    color: var(--color-primary);
-  }
-  .sh-btn-ghost:hover {
-    background: var(--color-action-hover);
-  }
-  .sh-btn-primary {
-    background: var(--color-primary);
-    color: #fff;
-    box-shadow: var(--shadow-1);
-  }
-  .sh-btn-primary:hover {
-    background: var(--color-primary-hover);
-  }
-  .sh-btn-primary.danger {
-    background: var(--color-error);
-  }
-  .sh-btn-primary.danger:hover {
-    filter: brightness(0.95);
-  }
-</style>

@@ -129,7 +129,7 @@ describe('meal-plan writes vs loads (41337b6f)', () => {
 
   it('a failed add, move or servings change after a week change still says it failed', async () => {
     const down = new TypeError('Failed to fetch');
-    const steps: Array<{ write: () => Promise<void>; message: string }> = [
+    const steps: Array<{ write: () => Promise<unknown>; message: string }> = [
       {
         write: () => {
           vi.mocked(addEntry).mockRejectedValueOnce(down);
@@ -219,33 +219,13 @@ describe('meal-plan writes vs loads (41337b6f)', () => {
     expect(showToast).toHaveBeenCalledWith({ message: 'Something went wrong. Please try again.', kind: 'error' });
   });
 
-  it('the optimistic move is applied synchronously (zoneFinalize releases the drag gate right after)', async () => {
+  it('the optimistic move is applied synchronously, before the drag lets go of the card', async () => {
     const patch = deferred<MealPlanEntryDto>();
     vi.mocked(moveEntry).mockReturnValueOnce(patch.promise);
     const moving = store.moveEntry(1, 2, W1, 'breakfast', 12);
     expect(store.board!.entries.find((e) => e.entryId === 2)!.mealType).toBe('breakfast');
     // Settle it: the store is a singleton, and an open write would defer every later test's loads.
     patch.resolve({ ...entry(2), mealType: 'breakfast', version: 99 });
-    await moving;
-  });
-
-  it('a second drag of an entry whose move is pending is skipped and the zones re-derive from the board', async () => {
-    const patch = deferred<MealPlanEntryDto>();
-    vi.mocked(moveEntry).mockReturnValueOnce(patch.promise);
-    store.rebuildZones();
-    const moving = store.moveEntry(1, 1, W1, 'lunch', 11); // first drag: dinner → lunch, pending
-    store.rebuildZones(); // what App's effect does once the first drag's gate is released
-
-    // Second drag of the same card: lunch → breakfast, dropped into the breakfast zone.
-    const card = store.zoneFor(W1, 'lunch').find((e) => e.entryId === 1)!;
-    await store.zoneFinalize(W1, 'breakfast', [card]);
-
-    expect(moveEntry).toHaveBeenCalledTimes(1); // no second request with the same stale token
-    expect(store.board!.entries.find((e) => e.entryId === 1)!.mealType).toBe('lunch');
-    expect(store.zoneFor(W1, 'breakfast').some((e) => e.entryId === 1)).toBe(false);
-    expect(store.zoneFor(W1, 'lunch').some((e) => e.entryId === 1)).toBe(true);
-
-    patch.resolve({ ...entry(1), mealType: 'lunch', version: 99 });
     await moving;
   });
 
@@ -312,22 +292,5 @@ describe('meal-plan writes vs loads (41337b6f)', () => {
       expect(setEntryServings).toHaveBeenCalledWith(1, 1, 6, 11);
       expect(ids()).toEqual([9]);
     });
-  });
-
-  // A drag's zones belong to the week shown; a week change unmounts them mid-drag (the render gate), so no
-  // finalize ever runs. Left set, the gate would keep the new week's zones from ever being built: every slot
-  // drawn empty until a reload (drive S14 on 016fed8).
-  it('a week change ends a drag, so the new week gets its zones', async () => {
-    store.rebuildZones();
-    store.zoneConsider(W1, 'dinner', []); // a drag of W1's dinner has begun
-    expect(store.dragActive).toBe(true);
-    vi.mocked(getBoard).mockResolvedValueOnce(board(W2, [entry(9, W2)]));
-
-    await store.changeWeek(W2);
-
-    expect(store.dragActive).toBe(false);
-    store.rebuildZones(); // App's effect, now ungated
-    expect(store.zoneFor(W2, 'dinner').map((e) => e.entryId)).toEqual([9]);
-    store.dragActive = false; // never leak a set gate into another test (the store is a singleton)
   });
 });

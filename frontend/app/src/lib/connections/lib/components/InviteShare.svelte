@@ -5,22 +5,39 @@
   import { formatExpiry } from '../dates';
 </script>
 
-<section class="con-card">
-  <h2 class="con-card-title">Share Your Recipes</h2>
-  <p class="con-card-sub">
+<section class="page-part">
+  <h2 class="part-head">Share Your Recipes</h2>
+  <p class="hint">
     Share this code with your family or friends — they'll enter it in their app to start sharing recipes together.
   </p>
 
   {#if store.generating}
-    <div class="con-share"><span class="con-spinner" aria-label="Creating invite"></span></div>
+    <span class="spin" role="img" aria-label="Creating invite"></span>
   {:else if store.activeInvite}
-    <div class="con-share">
-      <div class="con-code">{store.activeInvite.code}</div>
-      <button type="button" class="con-btn-outline" onclick={() => store.copyCode()}>Copy Code</button>
-      <div class="con-expiry">Expires {formatExpiry(store.activeInvite.expiresAt)}</div>
-      <button type="button" class="con-btn-danger" onclick={() => store.cancelActiveInvite()}>Cancel Invite</button>
+    <div class="inset-form">
+      <b>{store.activeInvite.code}</b>
+      <p class="hint">Expires {formatExpiry(store.activeInvite.expiresAt)}</p>
+      <div>
+        <button type="button" class="b-now" onclick={() => store.copyCode()}>Copy Code</button>
+        <button type="button" class="b-text danger" onclick={() => store.cancelActiveInvite()}>Cancel Invite</button>
+      </div>
     </div>
   {:else}
-    <button type="button" class="con-btn-primary" onclick={() => store.generate()}>Create Invite Code</button>
+    <button type="button" class="b-now" onclick={() => store.generate()}>Create Invite Code</button>
   {/if}
 </section>
+
+<style>
+  .b-now {
+    justify-self: start;
+  }
+  b {
+    font: 650 2.25rem/1.1 var(--ui);
+    letter-spacing: 0.22em;
+  }
+  div > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+</style>

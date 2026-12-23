@@ -96,57 +96,32 @@
 </script>
 
 <div class="ch-equity">
-  <header class="ch-equity-head">
-    <div class="ch-equity-titles">
-      <h2 class="ch-equity-title">Chores done — {window === 'all' ? 'all time' : 'this week'}</h2>
-      <p class="ch-equity-sub">How completed chores have been shared across the household.</p>
-    </div>
-    <div class="ch-equity-windows" role="group" aria-label="Equity window">
-      {#each WINDOWS as w (w.id)}
-        <button
-          type="button"
-          class="ch-equity-window"
-          class:active={window === w.id}
-          aria-pressed={window === w.id}
-          onclick={() => onWindow(w.id)}
-        >
-          {w.label}
-        </button>
-      {/each}
-    </div>
-  </header>
-
-  <!-- Self-only physical-capacity selector (Phase 15 WP-06). The current user sets ONLY their own tier
-       (MN5). Descriptive, not evaluative (M6): it reshapes that member's EXPECTED reference line below —
-       it is never a score, target, or blame label. -->
-  <div class="ch-cap">
-    <span class="ch-cap-label" id="ch-cap-label">My physical capacity</span>
-    <div class="ch-cap-options" role="group" aria-labelledby="ch-cap-label">
-      {#each CAPACITY_TIERS as tier (tier.id)}
-        <button
-          type="button"
-          class="ch-cap-option"
-          class:active={callerTier === tier.id}
-          aria-pressed={callerTier === tier.id}
-          disabled={savingCapacity}
-          onclick={() => onCapacity(tier.id)}
-        >
-          {tier.label}
-        </button>
-      {/each}
-    </div>
-    <p class="ch-cap-hint">
-      Adjusts your share on the chart and filters heavier chores in 'Fits me'.
-    </p>
-  </div>
+  <div class="ch-side">
+    <header class="ch-equity-head">
+      <h2 class="part-head">
+        Chores done — {window === 'all' ? 'all time' : 'this week'}
+        <small>How completed chores have been shared across the household.</small>
+      </h2>
+      <div class="choices" role="group" aria-label="Equity window">
+        {#each WINDOWS as w (w.id)}
+          <button
+            type="button"
+            aria-pressed={window === w.id}
+            onclick={() => onWindow(w.id)}
+          >
+            {w.label}
+          </button>
+        {/each}
+      </div>
+    </header>
 
   {#if error}
-    <div class="ch-equity-error" role="alert">
+    <div class="problem" role="alert">
       <span>{error}</span>
-      <button type="button" class="ch-equity-retry" onclick={onRetry}>Retry</button>
+      <button type="button" class="b-text" onclick={onRetry}>Retry</button>
     </div>
   {:else if loading && equity == null}
-    <div class="ch-equity-state">Loading the household load…</div>
+    <p class="waiting">Loading the household load…</p>
   {:else if equity != null && hasDistribution}
     <section class="ch-equity-dist" aria-label="Per-member share of the load">
       <!-- Each row is a proportional bar at the member's actual share (`sharePct`).
@@ -212,11 +187,33 @@
       </div>
     </section>
   {:else}
-    <div class="ch-equity-state">
-      <p class="ch-equity-empty-head">Nothing logged yet.</p>
+    <div class="nothing">
+      <b>Nothing logged yet.</b>
       <p>No completions in this window — the load picture fills in as chores get done.</p>
     </div>
   {/if}
+
+  </div>
+
+  <div class="ch-side">
+    <!-- Self-only physical-capacity selector (Phase 15 WP-06). The current user sets ONLY their own tier
+         (MN5). Descriptive, not evaluative (M6): it reshapes that member's EXPECTED reference line below —
+         it is never a score, target, or blame label. -->
+    <div class="ch-cap">
+      <h2 class="part-head" id="ch-cap-label">My physical capacity <small>Adjusts your share on the chart and filters heavier chores in 'Fits me'.</small></h2>
+      <div class="choices" role="group" aria-labelledby="ch-cap-label">
+        {#each CAPACITY_TIERS as tier (tier.id)}
+          <button
+            type="button"
+            aria-pressed={callerTier === tier.id}
+            disabled={savingCapacity}
+            onclick={() => onCapacity(tier.id)}
+          >
+            {tier.label}
+          </button>
+        {/each}
+      </div>
+    </div>
 
   <!-- ── Planning footprint (Phase 15) ─────────────────────────────────────
        All-time system-building & coordination labor, as neutral labeled
@@ -227,414 +224,205 @@
        `equity.planning` — no new fetch (M7). -->
   {#if equity != null && hasPlanningSignal}
     <section class="ch-plan" aria-label="Planning and setup, all time">
-      <header class="ch-plan-head">
-        <h3 class="ch-plan-title">Planning &amp; setup — all time</h3>
-        <p class="ch-plan-sub">
-          Recipes, shopping lists, meal plans, and chore setup.
-        </p>
-      </header>
-      <ul class="ch-plan-rows">
-        {#each planningRows as member (member.userId)}
-          <li class="ch-plan-row">
-            <span class="ch-plan-name">{member.displayName}</span>
-            <span class="ch-plan-tallies">
-              <span class="ch-plan-tally">
-                {member.choresSetUp}
-                {member.choresSetUp === 1 ? 'chore set up' : 'chores set up'}
-              </span>
-              <span class="ch-plan-dot" aria-hidden="true">·</span>
-              <span class="ch-plan-tally">
-                {member.recipesAdded}
-                {member.recipesAdded === 1 ? 'recipe' : 'recipes'}
-              </span>
-              <span class="ch-plan-dot" aria-hidden="true">·</span>
-              <span class="ch-plan-tally">
-                {member.listItemsCurated}
-                {member.listItemsCurated === 1 ? 'list item' : 'list items'}
-              </span>
-              <span class="ch-plan-dot" aria-hidden="true">·</span>
-              <span class="ch-plan-tally">
-                {member.handOffs}
-                {member.handOffs === 1 ? 'hand-off' : 'hand-offs'}
-              </span>
-              <span class="ch-plan-dot" aria-hidden="true">·</span>
-              <span class="ch-plan-tally">
-                {member.mealsPlanned}
-                {member.mealsPlanned === 1 ? 'meal planned' : 'meals planned'}
-              </span>
-            </span>
-          </li>
-        {/each}
-      </ul>
+      <h2 class="part-head">Planning &amp; setup — all time <small>Recipes, shopping lists, meal plans, and chore setup.</small></h2>
+      <table>
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col">chores set up</th>
+            <th scope="col">recipes</th>
+            <th scope="col">list items</th>
+            <th scope="col">hand-offs</th>
+            <th scope="col">meals planned</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each planningRows as member (member.userId)}
+            <tr>
+              <th scope="row">{member.displayName}</th>
+              <td>{member.choresSetUp}</td>
+              <td>{member.recipesAdded}</td>
+              <td>{member.listItemsCurated}</td>
+              <td>{member.handOffs}</td>
+              <td>{member.mealsPlanned}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
     </section>
   {/if}
+  </div>
 </div>
 
 <style>
   .ch-equity {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    gap: 28px;
+    padding-top: 16px;
+  }
+  .ch-side {
+    display: grid;
+    gap: 28px;
+    align-content: start;
+    min-width: 0;
+  }
+  .choices {
+    margin-top: 12px;
+  }
+  .choices button:disabled {
+    opacity: 0.7;
+    cursor: default;
+  }
+  .ch-equity-head + * {
+    margin-top: -12px;
+  }
+
+  /* Each person's bar, with a mark at the share expected of them. No ranking and no good or bad colour. */
+  .ch-equity-dist {
+    display: grid;
     gap: 16px;
   }
-
-  .ch-equity-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .ch-equity-titles {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .ch-equity-title {
-    margin: 0;
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: var(--color-text);
-  }
-  .ch-equity-sub {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-
-  /* ── Window toggle ────────────────────────────────────────────────────── */
-  .ch-equity-windows {
-    display: inline-flex;
-    gap: 2px;
-    padding: 3px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-  }
-  .ch-equity-window {
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border: none;
-    background: transparent;
-    color: var(--color-text-muted);
-    padding: 6px 14px;
-    min-height: 34px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    white-space: nowrap;
-    transition:
-      background-color 0.15s,
-      color 0.15s;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
-  }
-  .ch-equity-window:hover:not(.active) {
-    color: var(--color-text);
-  }
-  .ch-equity-window.active {
-    background: var(--color-surface);
-    color: var(--color-text);
-    box-shadow: var(--shadow-1);
-  }
-  .ch-equity-window:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -2px;
-  }
-
-  /* ── Self-only capacity selector ──────────────────────────────────────── */
-  .ch-cap {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .ch-cap-label {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--color-text);
-  }
-  .ch-cap-options {
-    display: inline-flex;
-    gap: 2px;
-    padding: 3px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-    align-self: flex-start;
-  }
-  .ch-cap-option {
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border: none;
-    background: transparent;
-    color: var(--color-text-muted);
-    padding: 6px 14px;
-    min-height: 34px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    white-space: nowrap;
-    transition:
-      background-color 0.15s,
-      color 0.15s;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
-  }
-  .ch-cap-option:hover:not(.active):not(:disabled) {
-    color: var(--color-text);
-  }
-  .ch-cap-option.active {
-    background: var(--color-surface);
-    color: var(--color-text);
-    box-shadow: var(--shadow-1);
-  }
-  .ch-cap-option:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
-  .ch-cap-option:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -2px;
-  }
-  .ch-cap-hint {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-  }
-
-  /* ── Distribution rows ────────────────────────────────────────────────── */
-  .ch-equity-dist {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-  }
   .ch-equity-rows {
+    display: grid;
+    gap: 14px;
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
   }
   .ch-equity-row {
     display: grid;
-    grid-template-columns: minmax(120px, 1fr) minmax(0, 2.4fr) minmax(96px, auto);
+    grid-template-columns: minmax(120px, 1fr) minmax(0, 2.4fr) 152px;
     align-items: center;
     gap: 12px;
   }
   .ch-equity-who {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
   }
   .ch-equity-name {
-    font-size: 0.875rem;
+    min-width: 0;
+    font-size: 1.0625rem;
     font-weight: 500;
-    color: var(--color-text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
   }
-
-  /* The bar track + neutral equal-share reference line. */
   .ch-equity-track {
     position: relative;
-    height: 16px;
-    background: var(--color-surface);
-    border-radius: 8px;
-    overflow: hidden;
+    height: 18px;
+    background: var(--recess);
   }
   .ch-equity-bar {
     position: absolute;
     inset: 0 auto 0 0;
-    height: 100%;
-    /* Neutral single fill — no per-member ranking color, no good/bad scale. */
-    background: var(--color-primary);
-    border-radius: 8px;
-    transition: width 0.2s ease;
+    background: var(--tally);
+    transition: width var(--glide);
   }
   .ch-equity-ref {
     position: absolute;
-    top: -3px;
-    bottom: -3px;
-    width: 0;
-    border-left: 2px dashed var(--color-text-muted);
+    inset: -4px auto -4px 0;
+    width: 2px;
+    background: var(--text);
     transform: translateX(-1px);
   }
-
   .ch-equity-figures {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    line-height: 1.2;
+    align-items: baseline;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    font-variant-numeric: tabular-nums;
     text-align: right;
   }
   .ch-equity-share {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
+    font-size: 1.0625rem;
+    font-weight: 650;
   }
   .ch-equity-points {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
+    color: var(--text-soft);
+    font-size: 0.9375rem;
+    white-space: nowrap;
   }
-
   .ch-equity-legend {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
+    color: var(--text-soft);
+    font-size: 0.9375rem;
+    line-height: 1.4;
   }
   .ch-equity-legend-ref {
-    display: inline-block;
-    width: 0;
-    height: 12px;
-    border-left: 2px dashed var(--color-text-muted);
+    flex: none;
+    width: 2px;
+    height: 18px;
+    background: var(--text);
   }
-
-  /* ── Outstanding work: up-for-grabs / falling-behind ───────────────────── */
-  /* Discrete entries with a dashed edge (= unclaimed / outstanding) so they read
-     distinctly from the solid completed-effort member bars above. */
   .ch-equity-outstanding {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    gap: 3px;
   }
   .ch-equity-stat {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 7px 12px;
-    background: var(--color-surface);
-    border: 1px dashed var(--color-line-strong);
-    border-radius: var(--radius-sm);
+    display: grid;
+    flex: 1;
+    gap: 3px;
+    padding: 14px 16px 12px;
+    background: var(--paper);
   }
   .ch-equity-stat-count {
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
+    font: 650 1.75rem/1 var(--dish);
   }
   .ch-equity-stat-label {
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
+    color: var(--text-soft);
   }
 
-  /* ── Planning footprint (Phase 15) ────────────────────────────────────── */
-  /* Neutral labeled tallies — plain source nouns, no bars, no ranking, no
-     summed total. Visually a quiet block beneath the physical distribution. */
-  .ch-plan {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-  }
-  .ch-plan-head {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .ch-plan-title {
-    margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--color-text);
-  }
-  .ch-plan-sub {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-  }
-  .ch-plan-rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .ch-plan-row {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .ch-plan-name {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--color-text);
-  }
-  .ch-plan-tallies {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-  .ch-plan-tally {
+  table {
+    width: 100%;
+    border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
-  .ch-plan-dot {
-    color: var(--color-text-muted);
-    opacity: 0.6;
+  thead th {
+    padding: 10px 0 8px 10px;
+    color: var(--text-soft);
+    font: 500 0.875rem/1.2 var(--ui);
+    text-align: right;
+    vertical-align: bottom;
+  }
+  tbody th {
+    padding: 0;
+    font: 500 1.0625rem/1.25 var(--ui);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  tbody td {
+    height: 46px;
+    padding: 0;
+    font-size: 1.0625rem;
+    text-align: right;
+  }
+  tbody tr {
+    border-top: 1px solid var(--line);
   }
 
-  /* ── Loading / empty / error states ───────────────────────────────────── */
-  .ch-equity-state {
-    padding: 40px 16px;
-    text-align: center;
-    color: var(--color-text-muted);
-  }
-  .ch-equity-empty-head {
-    font-size: 1.125rem;
-    font-weight: 500;
-    color: var(--color-text);
-    margin: 0 0 4px;
-  }
-  .ch-equity-error {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    background: rgba(229, 57, 53, 0.08);
-    border-left: 4px solid var(--color-error);
-    border-radius: var(--radius-sm);
-    color: var(--color-error);
-    font-size: 0.875rem;
-  }
-  .ch-equity-retry {
-    font: inherit;
-    border: none;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    padding: 4px 12px;
-    background: transparent;
-    color: var(--color-error);
-    font-weight: 500;
-  }
-  .ch-equity-retry:hover {
-    background: rgba(229, 57, 53, 0.12);
-  }
-
-  /* Stack the row on narrow viewports so the bar keeps usable width. */
-  @media (max-width: 560px) {
-    .ch-equity-row {
-      grid-template-columns: 1fr;
-      gap: 6px;
+  @media (min-width: 1100px) {
+    .ch-equity {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 32px;
     }
-    .ch-equity-figures {
-      flex-direction: row;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      text-align: left;
+  }
+  @media (max-width: 559.98px) {
+    .ch-equity-row {
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
+    }
+    .ch-equity-track {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+    thead th {
+      padding-left: 8px;
+      font-size: 0.8125rem;
     }
   }
 </style>

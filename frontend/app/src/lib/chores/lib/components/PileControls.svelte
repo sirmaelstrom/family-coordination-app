@@ -21,7 +21,7 @@
     onToggleQuickFirst: () => void;
     /** Is "Fits me" filtering on? (store.pileFitsMe) */
     fitsMe: boolean;
-    /** Render the "Fits me" chip at all? WHITELIST gate — Reduced/Minimal callers only (store.showFitsMeChip). */
+    /** Render the "Fits me" switch at all? WHITELIST gate — Reduced/Minimal callers only (store.showFitsMeChip). */
     showFitsMe: boolean;
     /** Toggle "Fits me" — the store flips its session-only field. */
     onToggleFitsMe: () => void;
@@ -30,79 +30,43 @@
   let { quickFirst, onToggleQuickFirst, fitsMe, showFitsMe, onToggleFitsMe }: Props = $props();
 </script>
 
-<div class="ch-pile-controls" role="group" aria-label="Pile controls">
-  <button
-    type="button"
-    class="ch-pile-chip"
-    aria-pressed={quickFirst}
-    onclick={onToggleQuickFirst}
-    title="Show quicker chores first"
-  >
-    Quick first
-  </button>
+<div class="pile" role="group" aria-label="Pile controls">
+  <label title="Show quicker chores first">
+    Quick first <input type="checkbox" role="switch" checked={quickFirst} onchange={onToggleQuickFirst} />
+  </label>
   {#if showFitsMe}
     <!--
       Self-only "Fits me" filter. Shown ONLY for a Reduced/Minimal caller — a
-      Full/unset viewer never renders this chip, so the pile stays identical for
+      Full/unset viewer never renders this switch, so the pile stays identical for
       them (the founding-case guarantee). It matches the chore's weight to the
       viewer's OWN capacity setting; never to anyone's share or history.
     -->
-    <button
-      type="button"
-      class="ch-pile-chip"
-      aria-pressed={fitsMe}
-      onclick={onToggleFitsMe}
-      title="Show chores that fit your capacity setting"
-    >
-      Fits me
-    </button>
+    <label title="Show chores that fit your capacity setting">
+      Fits me <input type="checkbox" role="switch" checked={fitsMe} onchange={onToggleFitsMe} />
+    </label>
   {/if}
 </div>
 
 <style>
-  .ch-pile-controls {
+  .pile {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 16px;
+    justify-content: flex-end;
+    column-gap: 22px;
   }
-
-  /* Pill toggle — mirrors the shipped chip idiom (set-as-default / meta tags):
-     bordered, rounded, muted until pressed; pressed borrows the primary accent. */
-  .ch-pile-chip {
-    display: inline-flex;
+  label {
+    display: flex;
     align-items: center;
-    gap: 6px;
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--color-text-muted);
-    background: var(--color-surface);
-    border: 1px solid var(--color-line-strong);
-    border-radius: 999px;
-    padding: 6px 14px;
-    min-height: 34px;
-    cursor: pointer;
+    gap: 10px;
+    min-height: 46px;
+    font-weight: 550;
     white-space: nowrap;
-    transition:
-      color 0.15s,
-      border-color 0.15s,
-      background-color 0.15s;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
+    cursor: pointer;
   }
-  .ch-pile-chip:hover {
-    color: var(--color-text);
-    background: var(--color-action-hover);
-  }
-  .ch-pile-chip[aria-pressed='true'] {
-    color: var(--color-primary);
-    border-color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
-  }
-  .ch-pile-chip:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
+  /* Two of them take a line of their own there: App.svelte. */
+  @media (max-width: 959.98px) {
+    .pile {
+      justify-content: flex-start;
+    }
   }
 </style>

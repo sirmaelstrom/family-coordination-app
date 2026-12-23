@@ -1,7 +1,10 @@
 import adapter from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
+
+// FCA_API points the dev server at another API, such as a container on its own port.
+const api = loadEnv('development', '.', 'FCA_').FCA_API ?? 'http://localhost:5077';
 
 // The de-Blazored shell (WP-12: flipped to root). Pure SPA (adapter-static + SPA fallback),
 // served by ASP.NET at the site root, talking to the existing /api with the existing auth
@@ -25,7 +28,8 @@ export default defineConfig({
     // (src/FamilyCoordinationApp/Authorization/DevAuthBypassMiddleware.cs). The PROD path (static build served
     // same-origin by .NET under /app) uses the real cookie and needs none of this.
     proxy: {
-      '/api': { target: 'http://localhost:5077', changeOrigin: false },
+      '/api': { target: api, changeOrigin: false },
+      '/uploads': { target: api, changeOrigin: false },
     },
   },
 });

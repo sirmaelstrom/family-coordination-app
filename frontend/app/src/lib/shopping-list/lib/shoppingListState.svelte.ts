@@ -22,6 +22,7 @@
 // ApiError getters — no raw status compare. Item tokens: lib/itemSync.ts rules.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { loadProblem } from '#lib/shared/load-problem.ts';
 import type { ShoppingListDto, ShoppingListItemDto, ShoppingListSummaryDto } from './types';
 import {
   ApiError,
@@ -66,6 +67,7 @@ interface LoadedList {
 
 const ITEM_CHANGED = 'That item changed — the list was refreshed.';
 const ITEM_GONE = "That item couldn't be updated — the list was refreshed.";
+const LIST_FAILED = "Couldn't load the latest list. Try again.";
 const LIST_CHANGED = 'That list changed — refreshed.';
 
 /**
@@ -217,7 +219,7 @@ export class ShoppingListState {
     onLoadError: (e) => {
       this.#loadEnded = true;
       this.#awaitingRefresh = new Set(); // a failed refresh releases them too (holding on would lock them for good)
-      this.error = e instanceof Error ? e.message : String(e);
+      this.error = loadProblem(e, this.list != null, LIST_FAILED);
     },
     onLoadIdle: () => {
       // A load a write retired leaves the spinner up (the owed load follows) — on a first visit that keeps
@@ -246,7 +248,7 @@ export class ShoppingListState {
       // screen a summaries failure stays silent (the switcher keeps its last value).
       if (this.currentListId == null) {
         this.loading = false;
-        this.error = e instanceof Error ? e.message : String(e);
+        this.error = loadProblem(e, false, LIST_FAILED);
       }
       this.#maybeFallBack(); // stale summaries still allow a fallback (each id tried once)
     },
@@ -743,7 +745,8 @@ export class ShoppingListState {
       await action();
       return true;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      // A refusal explains itself; anything else is a failure on the way.
+      this.error = classifyFailure(e) !== 'failed' && e instanceof Error ? e.message : "Couldn't update the list right now. Try again.";
       return false;
     }
   }

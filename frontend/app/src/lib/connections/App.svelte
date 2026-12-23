@@ -3,8 +3,8 @@
   // the root data-attrs (passed by main.ts), loads the active invite + connected
   // list ONCE, then drives the invite state machine via the shared store. No writes
   // happen on load; no liveness/poll (parity — Connections.razor doesn't poll).
+  import PageHead from '#lib/shell/PageHead.svelte';
   import { untrack } from 'svelte';
-  import './styles/app.css';
   import type { ShellContext } from './lib/types';
   import { connectionsStore as store } from './lib/connectionsStore.svelte';
   import InviteShare from './lib/components/InviteShare.svelte';
@@ -30,21 +30,21 @@
   });
 </script>
 
-<div class="con-page">
-  <h1 class="con-title">Family Connections</h1>
+<PageHead title="Family Connections" />
 
-  {#if !store.loaded && store.loading}
-    <div class="con-loading">Loading…</div>
-  {:else if !store.loaded && store.error}
-    <div class="con-inline-error" role="alert">
-      <span>{store.error}</span>
-      <button type="button" class="con-retry" onclick={() => void load()}>Retry</button>
-    </div>
-  {:else}
+{#if !store.loaded && store.loading}
+  <p class="waiting">Loading…</p>
+{:else if !store.loaded && store.error}
+  <div class="problem" role="alert">
+    {store.error}
+    <button type="button" class="b-text" onclick={() => void load()}>Retry</button>
+  </div>
+{:else}
+  <div class="page-two">
     <InviteShare />
-    <CodeEntry />
     <ConnectedList />
-  {/if}
-</div>
+    <CodeEntry />
+  </div>
+{/if}
 
 <DisconnectDialog />

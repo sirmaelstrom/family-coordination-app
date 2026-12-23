@@ -15,12 +15,14 @@
   // boardStore.runBoardWrite(): inside the board's write window, then one board
   // refetch — the dashboard cover / drill hero then render the new photo authoritatively.
   // ───────────────────────────────────────────────────────────────────────
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import type { RoomRollupDto } from '../types';
   import type { RoomUpsertRequest } from '../api';
   import { updateRoom, uploadRoomPhoto } from '../api';
   import { boardStore } from '../state.svelte';
   import { showToast } from '#lib/shared/toast-store.svelte.ts';
   import IconPicker from './IconPicker.svelte';
+  import Toasts from '#lib/shared/Toasts.svelte';
 
   interface Props {
     open: boolean;
@@ -55,6 +57,8 @@
     removePhoto = false;
     localError = null;
   }
+
+  backCloses('edit-room', () => open, () => onClose());
 
   $effect(() => {
     if (!dialogEl) return;
@@ -127,15 +131,15 @@
   }
 </script>
 
-<dialog bind:this={dialogEl} onclose={onClose} class="ch-sheet">
+<dialog bind:this={dialogEl} onclose={onClose} class="form-sheet">
   <form method="dialog" onsubmit={handleSubmit}>
-    <header class="ch-sheet-head">
+    <header>
       <h2>Edit room</h2>
     </header>
 
-    <div class="ch-sheet-body">
-      <label class="ch-field">
-        <span class="ch-field-label">Room name</span>
+    <div class="body">
+      <label class="field">
+        <span>Room name</span>
         <input
           bind:this={nameInput}
           type="text"
@@ -146,27 +150,27 @@
         />
       </label>
 
-      <fieldset class="ch-field">
-        <legend class="ch-field-label">Icon</legend>
+      <fieldset class="field">
+        <legend>Icon</legend>
         <IconPicker value={roomIcon} onSelect={(i) => (roomIcon = i)} label="Room icon" />
       </fieldset>
 
-      <fieldset class="ch-field">
-        <legend class="ch-field-label">Cover photo (optional)</legend>
+      <fieldset class="field">
+        <legend>Cover photo (optional)</legend>
         {#if previewUrl}
-          <img class="ch-room-photo-preview" src={previewUrl} alt="New cover preview" />
-          <span class="ch-hint">{newPhotoFile?.name} (will replace the current photo)</span>
+          <img class="cover" src={previewUrl} alt="New cover preview" />
+          <span class="hint">{newPhotoFile?.name} (will replace the current photo)</span>
         {:else if existingPhotoPath && !removePhoto}
-          <img class="ch-room-photo-preview" src={existingPhotoPath} alt="Current cover" />
-          <span class="ch-hint">Pick a new file to replace it.</span>
+          <img class="cover" src={existingPhotoPath} alt="Current cover" />
+          <span class="hint">Pick a new file to replace it.</span>
         {:else if removePhoto}
-          <span class="ch-hint">The cover photo will be removed.</span>
+          <span class="hint">The cover photo will be removed.</span>
         {/if}
         <input type="file" accept="image/*" onchange={onPhotoChange} />
         {#if existingPhotoPath && !newPhotoFile}
           <button
             type="button"
-            class="ch-btn-danger-ghost ch-room-photo-remove"
+            class="b-text danger"
             onclick={() => (removePhoto = !removePhoto)}
           >
             {removePhoto ? 'Keep current photo' : 'Remove photo'}
@@ -175,171 +179,31 @@
       </fieldset>
 
       {#if localError}
-        <p class="ch-sheet-error" role="alert">{localError}</p>
+        <p class="problem" role="alert">{localError}</p>
       {/if}
     </div>
 
-    <footer class="ch-sheet-actions">
-      <button type="button" class="ch-btn-ghost" onclick={onClose} disabled={submitting}>
+    <footer>
+      <button type="button" class="b-plain" onclick={onClose} disabled={submitting}>
         Cancel
       </button>
-      <button type="submit" class="ch-btn-primary" disabled={submitting || !name.trim()}>
+      <button type="submit" class="b-now" disabled={submitting || !name.trim()}>
         {submitting ? 'Saving…' : 'Save changes'}
       </button>
     </footer>
   </form>
+  <Toasts />
 </dialog>
 
 <style>
-  .ch-sheet {
-    border: none;
-    padding: 0;
-    background: var(--color-surface);
-    color: var(--color-text);
-    box-shadow: var(--shadow-4);
-    width: min(520px, 100vw);
-    max-height: 90vh;
-    margin: auto auto 0;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-  }
-  @media (min-width: 600px) {
-    .ch-sheet {
-      margin: auto;
-      border-radius: var(--radius-md);
-    }
-  }
-  .ch-sheet::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .ch-sheet form {
-    display: flex;
-    flex-direction: column;
-    max-height: 90vh;
-  }
-  .ch-sheet-head {
-    padding: 20px 24px 8px;
-  }
-  .ch-sheet-head h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  .ch-sheet-body {
-    overflow-y: auto;
-    padding: 8px 24px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-
-  .ch-field {
-    border: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .ch-field-label {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--color-text-muted);
-    padding: 0;
-  }
-  input[type='text'] {
-    font: inherit;
-    color: inherit;
-    padding: 10px 12px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    min-height: 44px;
-  }
-  input[type='text']:focus {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-    border-color: var(--color-primary);
-  }
-  input[type='file'] {
-    font: inherit;
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-  }
-
-  .ch-room-photo-preview {
-    width: 100%;
-    max-height: 160px;
-    object-fit: cover;
-    border-radius: var(--radius-sm);
-    background: var(--color-action-hover);
+  .cover {
     display: block;
+    width: 100%;
+    max-height: 200px;
+    object-fit: cover;
+    border-radius: 6px;
   }
-  .ch-room-photo-remove {
-    align-self: flex-start;
-  }
-
-  .ch-hint {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-  .ch-sheet-error {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-error);
-  }
-
-  .ch-sheet-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 16px 24px calc(20px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--color-line);
-  }
-  .ch-btn-ghost,
-  .ch-btn-primary {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    border: none;
-    cursor: pointer;
-    min-height: 44px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-  }
-  .ch-btn-ghost {
-    background: transparent;
-    color: var(--color-primary);
-  }
-  .ch-btn-ghost:hover:not(:disabled) {
-    background: var(--color-action-hover);
-  }
-  .ch-btn-primary {
-    background: var(--color-primary);
-    color: #fff;
-    box-shadow: var(--shadow-1);
-  }
-  .ch-btn-primary:hover:not(:disabled) {
-    background: var(--color-primary-hover);
-  }
-  .ch-btn-primary:disabled,
-  .ch-btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .ch-btn-danger-ghost {
-    font: inherit;
-    padding: 8px 16px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    min-height: 40px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-    background: transparent;
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-  .ch-btn-danger-ghost:hover {
-    background: var(--color-action-hover);
+  .danger {
+    justify-self: start;
   }
 </style>

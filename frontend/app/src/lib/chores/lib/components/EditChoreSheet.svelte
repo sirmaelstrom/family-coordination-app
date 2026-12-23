@@ -17,6 +17,7 @@
   //   positive integer; daysOfWeek is a weekday CSV; anchorDate (one-off due
   //   date) is the date input's "YYYY-MM-DD" string passed straight through.
   // ───────────────────────────────────────────────────────────────────────
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import type { EffortTier, RecurrenceMode, MemberDto, RoomRollupDto, ChoreDto } from '../types';
   import type { UpdateChoreRequest } from '../api';
   import { boardStore } from '../state.svelte';
@@ -26,6 +27,7 @@
   import IconPicker from './IconPicker.svelte';
   import { assignableMembers } from '../assignable';
   import { choreToForm, conflictNotice, rebaseForm, type Cadence, type EditForm } from '../edit-form';
+  import Toasts from '#lib/shared/Toasts.svelte';
 
   interface Props {
     open: boolean;
@@ -258,6 +260,12 @@
     return true;
   }
 
+  /** Not while a save is running: the form it was read from must not be handed to another chore. */
+  function dismiss(): void {
+    if (!submitting) onClose();
+  }
+  backCloses('edit-chore', () => open, dismiss);
+
   $effect(() => {
     if (!dialogEl) return;
     if (open && chore && !dialogEl.open) {
@@ -363,12 +371,13 @@
     localError = null;
     conflict = null;
     submitting = true;
+    const sent = readForm(); // the form stays live while this is on its way
 
     try {
       // Edit-photo flow (council C4): if the user picked a new file, upload it
       // first to get a photoPath, then include it in the PUT body.
       // To keep the existing photo, send the current photoPath unchanged.
-      let resolvedPhotoPath: string | null = existingPhotoPath;
+      let resolvedPhotoPath: string | null = sent.existingPhotoPath;
       if (newPhotoFile) {
         try {
           const uploadResult = await uploadChorePhoto(chore.id, newPhotoFile);
@@ -376,27 +385,27 @@
         } catch {
           // The edit can still proceed without a photo.
           showToast({ message: "Photo upload failed — saving other changes.", kind: 'info' });
-          resolvedPhotoPath = existingPhotoPath;
+          resolvedPhotoPath = sent.existingPhotoPath;
         }
       }
 
       const body: UpdateChoreRequest = {
         name: trimmed,
-        description: description.trim() || null,
+        description: sent.description.trim() || null,
         // Phase 13: send the multi-select membership set. Empty selection clears to General.
-        roomIds,
+        roomIds: sent.roomIds,
         recurrenceMode: recurrence.mode,
         intervalDays: recurrence.intervalDays,
         // One-off due date: pass the date input's "YYYY-MM-DD" straight through as
         // anchorDate (no Date construction — MN9). Recurring cadences send null; the
         // server manages their anchor dates.
-        anchorDate: cadence === 'once' ? dueDate || null : null,
+        anchorDate: sent.cadence === 'once' ? sent.dueDate || null : null,
         daysOfWeek: recurrence.daysOfWeek,
         dayOfMonth: null,
-        effortTier: effort,
-        icon: choreIcon,
-        ownerUserId,
-        requiredCount,
+        effortTier: sent.effort,
+        icon: sent.choreIcon,
+        ownerUserId: sent.ownerUserId,
+        requiredCount: sent.requiredCount,
         version: chore.version,
         photoPath: resolvedPhotoPath,
         // Next-due floor (snooze). For a recurring chore it's the "Next due date" field above (blank ⇒ clear).
@@ -407,8 +416,8 @@
         // rename) never drops a card-set snooze. Plain string compare of the date inputs — no Date math (MN4).
         snoozedUntil:
           recurrence.mode === 'OneOff'
-            ? onceSnoozeToSave(chore, dueDate)
-            : nextDueToSave(chore, nextDueDate),
+            ? onceSnoozeToSave(chore, sent.dueDate)
+            : nextDueToSave(chore, sent.nextDueDate),
       };
 
       // Snapshot the roster BEFORE the save so the multi-person reconcile diffs
@@ -440,23 +449,23 @@
       // claim/hand-off + roster endpoints. Apply it AFTER the metadata save:
       // boardStore.edit just refreshed this chore's version in the board, so the
       // follow-on read carries a fresh xmin (no self-409).
-      if (requiredCount === 1) {
+      if (sent.requiredCount === 1) {
         // Single-person: a member target lands a deliberate Assigned via hand-off;
         // clearing back to "Up for grabs" returns a held chore to the pile.
         const currentAssignee =
           chore.assignmentKind !== 'none' ? (chore.assigneeUserId ?? null) : null;
-        if (assignTo !== currentAssignee) {
-          if (assignTo === null) {
+        if (sent.assignTo !== currentAssignee) {
+          if (sent.assignTo === null) {
             if (currentAssignee !== null) await boardStore.handOff(chore.id, null);
           } else {
-            await boardStore.handOff(chore.id, assignTo);
+            await boardStore.handOff(chore.id, sent.assignTo);
           }
         }
       } else {
         // Multi-person: reconcile the named roster to the chosen set (adds/removes
         // via the roster endpoints, diffed against the pre-edit roster). The loop waits out a
         // conflicted/rejected op's refresh before the next one, so none is skipped.
-        await boardStore.applyRosterSelection(chore.id, originalRoster, assignedUserIds);
+        await boardStore.applyRosterSelection(chore.id, originalRoster, sent.assignedUserIds);
       }
 
       // Close even when an assignment op didn't go through: its own toast says so, and the edit has
@@ -481,15 +490,16 @@
   }
 </script>
 
-<dialog bind:this={dialogEl} onclose={onClose} class="ch-sheet">
+<!-- The target check: a cancelled photo picker sends its own `cancel` up through here. -->
+<dialog bind:this={dialogEl} oncancel={(e) => e.target === dialogEl && submitting && e.preventDefault()} onclose={onClose} class="form-sheet">
   <form method="dialog" onsubmit={handleSubmit}>
-    <header class="ch-sheet-head">
+    <header>
       <h2>Edit chore</h2>
     </header>
 
-    <div class="ch-sheet-body">
-      <label class="ch-field">
-        <span class="ch-field-label">What needs doing?</span>
+    <div class="body">
+      <label class="field">
+        <span>What needs doing?</span>
         <input
           bind:this={nameInput}
           type="text"
@@ -500,8 +510,8 @@
         />
       </label>
 
-      <label class="ch-field">
-        <span class="ch-field-label">Description (optional)</span>
+      <label class="field">
+        <span>Description (optional)</span>
         <input
           type="text"
           bind:value={description}
@@ -510,30 +520,17 @@
         />
       </label>
 
-      <fieldset class="ch-field">
-        <legend class="ch-field-label">Icon (optional)</legend>
-        <div class="ch-icon-row">
-          <button
-            type="button"
-            class="ch-chip"
-            class:active={choreIcon === ''}
-            aria-pressed={choreIcon === ''}
-            onclick={() => (choreIcon = '')}
-          >
-            No icon
-          </button>
-          <IconPicker value={choreIcon || null} onSelect={(i) => (choreIcon = i)} label="Chore icon" />
-        </div>
+      <fieldset class="field">
+        <legend>Icon (optional)</legend>
+        <IconPicker value={choreIcon || null} onSelect={(i) => (choreIcon = i)} label="Chore icon" none="No icon" />
       </fieldset>
 
-      <fieldset class="ch-field">
-        <legend class="ch-field-label">How often?</legend>
-        <div class="ch-segmented" role="group" aria-label="How often">
+      <fieldset class="field">
+        <legend>How often?</legend>
+        <div class="choices wrap" role="group" aria-label="How often">
           {#each CADENCES as c (c.id)}
             <button
               type="button"
-              class="ch-seg"
-              class:active={cadence === c.id}
               aria-pressed={cadence === c.id}
               onclick={() => (cadence = c.id)}
             >
@@ -543,30 +540,28 @@
         </div>
 
         {#if cadence === 'once'}
-          <label class="ch-subfield">
-            <span class="ch-subfield-label">Due date (optional)</span>
+          <label class="field">
+            <span>Due date (optional)</span>
             <input type="date" bind:value={dueDate} aria-label="Due date" />
           </label>
         {:else if cadence === 'everyN'}
-          <label class="ch-subfield">
-            <span class="ch-subfield-label">Every</span>
+          <label class="every">
+            Every
             <input
               type="text"
               inputmode="numeric"
               pattern="[0-9]*"
               bind:value={intervalDays}
-              class="ch-interval-input"
+              class="entry"
               aria-label="Number of days"
             />
-            <span class="ch-subfield-label">days</span>
+            days
           </label>
         {:else if cadence === 'days'}
-          <div class="ch-weekdays" role="group" aria-label="Days of the week">
+          <div class="choices even" role="group" aria-label="Days of the week">
             {#each WEEKDAYS as day (day.flag)}
               <button
                 type="button"
-                class="ch-day"
-                class:active={selectedDays.has(day.flag)}
                 aria-pressed={selectedDays.has(day.flag)}
                 onclick={() => toggleDay(day.flag)}
               >
@@ -582,25 +577,23 @@
             above. Sent as snoozedUntil in the PUT; the date input's "YYYY-MM-DD" is
             passed straight through (MN4 — no Date construction). Clearing it un-snoozes.
           -->
-          <label class="ch-subfield">
-            <span class="ch-subfield-label">Next due date (optional)</span>
+          <label class="field">
+            <span>Next due date (optional)</span>
             <input type="date" bind:value={nextDueDate} aria-label="Next due date" min={minFloorDate()} />
           </label>
-          <p class="ch-hint">
+          <p class="hint">
             Setting a next-due date doesn't change the schedule — this chore will still come due on its normal
             recurring day(s) from then on.
           </p>
         {/if}
       </fieldset>
 
-      <fieldset class="ch-field">
-        <legend class="ch-field-label">Effort</legend>
-        <div class="ch-chip-row" role="group" aria-label="Effort">
+      <fieldset class="field">
+        <legend>Effort</legend>
+        <div class="choices wrap" role="group" aria-label="Effort">
           {#each EFFORTS as e (e.id)}
             <button
               type="button"
-              class="ch-chip"
-              class:active={effort === e.id}
               aria-pressed={effort === e.id}
               onclick={() => (effort = e.id)}
             >
@@ -611,13 +604,11 @@
       </fieldset>
 
       {#if members.length >= 2}
-        <fieldset class="ch-field">
-          <legend class="ch-field-label">How many people?</legend>
-          <div class="ch-chip-row" role="group" aria-label="How many people">
+        <fieldset class="field">
+          <legend>How many people?</legend>
+          <div class="choices wrap" role="group" aria-label="How many people">
             <button
               type="button"
-              class="ch-chip"
-              class:active={requiredCount === 1}
               aria-pressed={requiredCount === 1}
               onclick={() => (requiredCount = 1)}
             >
@@ -625,8 +616,6 @@
             </button>
             <button
               type="button"
-              class="ch-chip"
-              class:active={requiredCount > 1}
               aria-pressed={requiredCount > 1}
               onclick={() => { if (requiredCount < 2) requiredCount = 2; }}
             >
@@ -634,13 +623,11 @@
             </button>
           </div>
           {#if requiredCount > 1}
-            <div class="ch-chip-row" role="group" aria-label="Number of people needed">
+            <div class="choices wrap" role="group" aria-label="Number of people needed">
               {#each { length: members.length - 1 } as _, i (i)}
                 {@const n = i + 2}
                 <button
                   type="button"
-                  class="ch-chip"
-                  class:active={requiredCount === n}
                   aria-pressed={requiredCount === n}
                   onclick={() => (requiredCount = n)}
                 >
@@ -652,16 +639,14 @@
         </fieldset>
       {/if}
 
-      <fieldset class="ch-field">
-        <legend class="ch-field-label">Rooms</legend>
-        <div class="ch-chip-row" role="group" aria-label="Rooms">
+      <fieldset class="field">
+        <legend>Rooms</legend>
+        <div class="choices wrap" role="group" aria-label="Rooms">
           {#each roomChips as room (room.roomId ?? 'general')}
             {#if room.roomId !== null}
               {@const rid = room.roomId}
               <button
                 type="button"
-                class="ch-chip"
-                class:active={roomIds.includes(rid)}
                 aria-pressed={roomIds.includes(rid)}
                 onclick={() => toggleRoom(rid)}
               >
@@ -672,7 +657,7 @@
           {#if !showNewRoom}
             <button
               type="button"
-              class="ch-chip ch-chip-add"
+              class="more"
               onclick={() => {
                 showNewRoom = true;
                 newRoomError = null;
@@ -683,15 +668,16 @@
           {/if}
         </div>
         {#if roomIds.length === 0}
-          <p class="ch-hint">Will appear in <strong>General</strong>.</p>
+          <p class="hint">Will appear in <strong>General</strong>.</p>
         {/if}
 
         {#if showNewRoom}
-          <div class="ch-newroom">
+          <div class="inset-form">
             <IconPicker value={newRoomIcon} onSelect={(i) => (newRoomIcon = i)} label="New room icon" />
-            <div class="ch-newroom-row">
+            <div class="entry-line">
               <input
                 type="text"
+                class="entry"
                 bind:value={newRoomName}
                 autocomplete="off"
                 placeholder="Room name (e.g. Garage)"
@@ -705,7 +691,7 @@
               />
               <button
                 type="button"
-                class="ch-btn-primary ch-newroom-add"
+                class="b-plain"
                 onclick={addNewRoom}
                 disabled={creatingRoom || !newRoomName.trim()}
               >
@@ -713,7 +699,7 @@
               </button>
               <button
                 type="button"
-                class="ch-btn-ghost"
+                class="b-plain"
                 onclick={() => {
                   showNewRoom = false;
                   newRoomName = '';
@@ -725,8 +711,8 @@
                 Cancel
               </button>
             </div>
-            <label class="ch-newroom-photo">
-              <span class="ch-hint">Cover photo (optional)</span>
+            <label class="field">
+              <span class="hint">Cover photo (optional)</span>
               <input
                 type="file"
                 accept="image/*"
@@ -736,23 +722,21 @@
                 }}
               />
               {#if newRoomPhotoFile}
-                <span class="ch-hint">{newRoomPhotoFile.name}</span>
+                <span class="hint">{newRoomPhotoFile.name}</span>
               {/if}
             </label>
             {#if newRoomError}
-              <p class="ch-sheet-error" role="alert">{newRoomError}</p>
+              <p class="problem" role="alert">{newRoomError}</p>
             {/if}
           </div>
         {/if}
       </fieldset>
 
-      <fieldset class="ch-field">
-        <legend class="ch-field-label">Minder (optional)</legend>
-        <div class="ch-chip-row" role="group" aria-label="Minder">
+      <fieldset class="field">
+        <legend>Minder (optional)</legend>
+        <div class="choices wrap" role="group" aria-label="Minder">
           <button
             type="button"
-            class="ch-chip"
-            class:active={ownerUserId === null}
             aria-pressed={ownerUserId === null}
             onclick={() => (ownerUserId = null)}
           >
@@ -761,8 +745,6 @@
           {#each minderChoices as member (member.userId)}
             <button
               type="button"
-              class="ch-chip"
-              class:active={ownerUserId === member.userId}
               aria-pressed={ownerUserId === member.userId}
               onclick={() => (ownerUserId = member.userId)}
             >
@@ -783,13 +765,11 @@
         above swaps which picker shows.
       -->
       {#if requiredCount === 1}
-        <fieldset class="ch-field">
-          <legend class="ch-field-label">Assign to (optional)</legend>
-          <div class="ch-chip-row" role="group" aria-label="Assign to">
+        <fieldset class="field">
+          <legend>Assign to (optional)</legend>
+          <div class="choices wrap" role="group" aria-label="Assign to">
             <button
               type="button"
-              class="ch-chip"
-              class:active={assignTo === null}
               aria-pressed={assignTo === null}
               onclick={() => (assignTo = null)}
             >
@@ -798,8 +778,6 @@
             {#each assigneeChoices as member (member.userId)}
               <button
                 type="button"
-                class="ch-chip"
-                class:active={assignTo === member.userId}
                 aria-pressed={assignTo === member.userId}
                 onclick={() => (assignTo = member.userId)}
               >
@@ -807,17 +785,15 @@
               </button>
             {/each}
           </div>
-          <p class="ch-hint">Pin this on one person, or leave it up for grabs for anyone to claim.</p>
+          <p class="hint">Pin this on one person, or leave it up for grabs for anyone to claim.</p>
         </fieldset>
       {:else}
-        <fieldset class="ch-field">
-          <legend class="ch-field-label">Assign people (optional)</legend>
-          <div class="ch-chip-row" role="group" aria-label="Assign people">
+        <fieldset class="field">
+          <legend>Assign people (optional)</legend>
+          <div class="choices wrap" role="group" aria-label="Assign people">
             {#each rosterChoices as member (member.userId)}
               <button
                 type="button"
-                class="ch-chip"
-                class:active={assignedUserIds.includes(member.userId)}
                 aria-pressed={assignedUserIds.includes(member.userId)}
                 onclick={() => toggleAssignee(member.userId)}
               >
@@ -825,7 +801,7 @@
               </button>
             {/each}
           </div>
-          <p class="ch-hint">
+          <p class="hint">
             Name who's on this one — assigning is a suggestion: anyone can still join (“I'm in”) or
             step off. Removing someone else needs you to be the chore's minder or creator.
           </p>
@@ -833,15 +809,15 @@
       {/if}
 
       {#if chore}
-        <fieldset class="ch-field">
-          <legend class="ch-field-label">Checklist (optional)</legend>
+        <fieldset class="field">
+          <legend>Checklist (optional)</legend>
           {#if liveSubtasks.length > 0}
-            <ul class="ch-subtasks">
+            <ul class="items">
               {#each liveSubtasks as s (s.id)}
-                <li class="ch-subtask-row">
+                <li>
                   <input
                     type="text"
-                    class="ch-subtask-input"
+                    class="entry"
                     value={s.title}
                     autocomplete="off"
                     aria-label="Checklist item"
@@ -855,7 +831,7 @@
                   />
                   <button
                     type="button"
-                    class="ch-subtask-del"
+                    class="drop"
                     onclick={() => boardStore.removeSubtask(chore.id, s.id)}
                     title="Remove this item"
                     aria-label="Remove {s.title}"
@@ -866,10 +842,10 @@
               {/each}
             </ul>
           {/if}
-          <div class="ch-subtask-add">
+          <div class="entry-line">
             <input
               type="text"
-              class="ch-subtask-input"
+              class="entry"
               bind:value={newSubtaskTitle}
               autocomplete="off"
               placeholder="Add an item…"
@@ -883,458 +859,118 @@
             />
             <button
               type="button"
-              class="ch-btn-primary ch-subtask-add-btn"
+              class="b-plain"
               onclick={addSubtaskItem}
               disabled={!newSubtaskTitle.trim()}
             >
               Add
             </button>
           </div>
-          <p class="ch-hint">
+          <p class="hint">
             A quick checklist for this chore — anyone can tick items off from the card. It's optional and
             never needed to finish the chore.
           </p>
         </fieldset>
       {/if}
 
-      <label class="ch-field">
-        <span class="ch-field-label">Photo (optional)</span>
+      <label class="field">
+        <span>Photo (optional)</span>
         {#if existingPhotoPath && !newPhotoFile}
-          <p class="ch-hint">Photo attached — pick a new file to replace it.</p>
+          <p class="hint">Photo attached — pick a new file to replace it.</p>
         {/if}
         <input type="file" accept="image/*" onchange={onPhotoChange} />
         {#if newPhotoFile}
-          <span class="ch-hint">{newPhotoFile.name} (will replace existing)</span>
+          <span class="hint">{newPhotoFile.name} (will replace existing)</span>
         {/if}
       </label>
 
       {#if localError}
-        <p class="ch-sheet-error" role="alert">{localError}</p>
+        <p class="problem" role="alert">{localError}</p>
       {/if}
     </div>
 
     {#if conflict}
-      <p class="ch-sheet-error ch-sheet-conflict" role="alert">{conflict}</p>
+      <p class="problem" role="alert">{conflict}</p>
     {/if}
 
-    <footer class="ch-sheet-actions">
+    <footer>
       {#if confirmingDelete}
-        <span class="ch-delete-confirm-text" role="alert">Delete this chore? This can't be undone.</span>
+        <span role="alert">Delete this chore? This can't be undone.</span>
         <button
           type="button"
-          class="ch-btn-ghost"
+          class="b-plain"
           onclick={() => (confirmingDelete = false)}
           disabled={deleting}
         >
           Keep it
         </button>
-        <button type="button" class="ch-btn-danger" onclick={handleDelete} disabled={deleting}>
+        <button type="button" class="b-danger" onclick={handleDelete} disabled={deleting}>
           {deleting ? 'Deleting…' : 'Delete'}
         </button>
       {:else}
         <button
           type="button"
-          class="ch-btn-danger-ghost ch-delete-trigger"
+          class="b-text danger"
           onclick={() => (confirmingDelete = true)}
           disabled={submitting}
         >
           Delete
         </button>
-        <button type="button" class="ch-btn-ghost" onclick={onClose} disabled={submitting}>
+        <button type="button" class="b-plain" onclick={dismiss} disabled={submitting}>
           Cancel
         </button>
-        <button type="submit" class="ch-btn-primary" disabled={submitting || !name.trim()}>
+        <button type="submit" class="b-now" disabled={submitting || !name.trim()}>
           {submitting ? 'Saving…' : 'Save changes'}
         </button>
       {/if}
     </footer>
   </form>
+  <Toasts />
 </dialog>
 
 <style>
-  .ch-sheet {
-    border: none;
-    padding: 0;
-    background: var(--color-surface);
-    color: var(--color-text);
-    box-shadow: var(--shadow-4);
-    width: min(520px, 100vw);
-    max-height: 90vh;
-    margin: auto auto 0;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-  }
-  @media (min-width: 600px) {
-    .ch-sheet {
-      margin: auto;
-      border-radius: var(--radius-md);
-    }
-  }
-  .ch-sheet::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .ch-sheet form {
-    display: flex;
-    flex-direction: column;
-    max-height: 90vh;
-  }
-  .ch-sheet-head {
-    padding: 20px 24px 8px;
-  }
-  .ch-sheet-head h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  .ch-sheet-body {
-    overflow-y: auto;
-    padding: 8px 24px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-
-  .ch-field {
-    border: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .ch-field-label {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--color-text-muted);
-    padding: 0;
-  }
-  input[type='text'] {
-    font: inherit;
-    color: inherit;
-    padding: 10px 12px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    min-height: 44px;
-  }
-  input[type='text']:focus {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-    border-color: var(--color-primary);
-  }
-  input[type='file'] {
-    font: inherit;
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-  }
-  input[type='date'] {
-    font: inherit;
-    color: inherit;
-    padding: 10px 12px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    min-height: 44px;
-  }
-
-  .ch-segmented {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .ch-seg {
-    flex: 1;
-    min-width: 96px;
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border: 1px solid var(--color-line-strong);
-    background: transparent;
-    color: var(--color-text-muted);
-    padding: 8px 10px;
-    min-height: 40px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition:
-      background-color 0.15s,
-      color 0.15s,
-      border-color 0.15s;
-  }
-  .ch-seg.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #fff;
-  }
-  .ch-seg:hover:not(.active) {
-    background: var(--color-action-hover);
-    color: var(--color-text);
-  }
-
-  .ch-subfield {
+  .every {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
+    gap: 10px;
+    color: var(--text);
+    font-size: 1.0625rem;
   }
-  .ch-subfield-label {
-    color: var(--color-text-muted);
-  }
-  .ch-interval-input {
+  .every input {
     width: 72px;
     text-align: center;
   }
-
-  .ch-weekdays {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-  .ch-day {
-    font: inherit;
-    font-size: 0.75rem;
-    font-weight: 500;
-    width: 44px;
-    min-height: 40px;
-    border: 1px solid var(--color-line-strong);
-    background: transparent;
-    color: var(--color-text-muted);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition:
-      background-color 0.15s,
-      color 0.15s,
-      border-color 0.15s;
-  }
-  .ch-day.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #fff;
-  }
-  .ch-day:hover:not(.active) {
-    background: var(--color-action-hover);
-    color: var(--color-text);
-  }
-
-  .ch-chip-row {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  /* Icon field: the "No icon" chip sits inline with the emoji palette. */
-  .ch-icon-row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .ch-chip {
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border: 1px solid var(--color-line-strong);
-    background: transparent;
-    color: var(--color-text-muted);
-    padding: 6px 14px;
-    min-height: 36px;
-    border-radius: 18px;
-    cursor: pointer;
-    transition:
-      background-color 0.15s,
-      color 0.15s,
-      border-color 0.15s;
-  }
-  .ch-chip.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #fff;
-  }
-  .ch-chip:hover:not(.active) {
-    background: var(--color-action-hover);
-    color: var(--color-text);
-  }
-
-  /* Inline "new room" (v1.2) */
-  .ch-chip-add {
-    border-style: dashed;
-  }
-  .ch-newroom {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 10px;
-    padding: 12px;
-    border: 1px dashed var(--color-line-strong);
-    border-radius: var(--radius-sm);
-  }
-  .ch-newroom-row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .ch-newroom-row input[type='text'] {
-    flex: 1;
-    min-width: 140px;
-  }
-  .ch-newroom-add {
-    min-height: 44px;
-  }
-  .ch-newroom-photo {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .ch-hint {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-  .ch-sheet-conflict {
-    margin: 0;
-    padding: 0.75rem 1.5rem 0;
-  }
-
-  .ch-sheet-error {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-error);
-  }
-
-  /* ── Checklist (optional) — manage list within the edit sheet (Phase 14) ── */
-  .ch-subtasks {
+  .items {
     list-style: none;
+    display: grid;
+    gap: 3px;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
   }
-  .ch-subtask-row,
-  .ch-subtask-add {
-    display: flex;
+  .items li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
     align-items: center;
-    gap: 8px;
+    gap: 3px;
+    color: var(--text);
+    font-size: 1.0625rem;
+    overflow-wrap: anywhere;
   }
-  .ch-subtask-input {
-    flex: 1;
-    min-width: 0;
-    font: inherit;
-    color: inherit;
-    padding: 10px 12px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    min-height: 44px;
-  }
-  .ch-subtask-input:focus {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-    border-color: var(--color-primary);
-  }
-  .ch-subtask-del {
-    flex-shrink: 0;
-    width: 44px;
-    height: 44px;
+  .drop {
     display: grid;
     place-items: center;
-    font-size: 1.25rem;
-    line-height: 1;
-    color: var(--color-text-muted);
-    background: transparent;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-soft);
+    font: 400 1.5rem/1 var(--ui);
     cursor: pointer;
   }
-  .ch-subtask-del:hover {
+  .drop:hover {
     background: var(--color-action-hover);
-    color: var(--color-error);
-  }
-  .ch-subtask-add-btn {
-    flex-shrink: 0;
-    min-height: 44px;
-  }
-
-  .ch-sheet-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 16px 24px calc(20px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--color-line);
-  }
-  .ch-btn-ghost,
-  .ch-btn-primary {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    border: none;
-    cursor: pointer;
-    min-height: 44px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-  }
-  .ch-btn-ghost {
-    background: transparent;
-    color: var(--color-primary);
-  }
-  .ch-btn-ghost:hover:not(:disabled) {
-    background: var(--color-action-hover);
-  }
-  .ch-btn-primary {
-    background: var(--color-primary);
-    color: #fff;
-    box-shadow: var(--shadow-1);
-  }
-  .ch-btn-primary:hover:not(:disabled) {
-    background: var(--color-primary-hover);
-  }
-  .ch-btn-primary:disabled,
-  .ch-btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  /* Destructive delete (irreversible — two-tap confirm). */
-  .ch-btn-danger,
-  .ch-btn-danger-ghost {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    min-height: 44px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-  }
-  .ch-btn-danger {
-    background: var(--color-error);
-    color: #fff;
-    border: none;
-    box-shadow: var(--shadow-1);
-  }
-  .ch-btn-danger:hover:not(:disabled) {
-    filter: brightness(0.92);
-  }
-  .ch-btn-danger-ghost {
-    background: transparent;
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-  .ch-btn-danger-ghost:hover:not(:disabled) {
-    background: var(--color-action-hover);
-  }
-  .ch-btn-danger:disabled,
-  .ch-btn-danger-ghost:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  /* Delete sits left; Cancel/Save stay right. */
-  .ch-delete-trigger {
-    margin-right: auto;
-  }
-  .ch-delete-confirm-text {
-    margin-right: auto;
-    align-self: center;
-    font-size: 0.875rem;
-    color: var(--color-text);
+    color: var(--text);
   }
 </style>

@@ -6,7 +6,8 @@ import { render } from 'svelte/server';
 // No effect runs in a server render, so nothing here loads a list; fetch is stubbed to throw anyway.
 
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { state: {} } }));
 // A fetch from this test is a bug: it throws, and the last test asserts it was never called.
 const fetchSpy = vi.fn(() => {
   throw new Error('App.test.ts must not reach a network');

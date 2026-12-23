@@ -11,13 +11,15 @@
 // They differ on purpose; porting from intuition diverges.
 // ─────────────────────────────────────────────────────────────────────────
 
-// Unicode fraction glyphs used by the scaled formatter.
+// Fractions used by the scaled formatter. The app's font has only ½, ¼ and ¾ as characters; it builds the
+// others from its own digits when they are written with a fraction slash (U+2044).
+const EIGHTH = '1\u20448';
 const QUARTER = '¼'; // ¼
-const THIRD = '⅓'; // ⅓
+const THIRD = '1\u20443';
 const HALF = '½'; // ½
-const TWO_THIRDS = '⅔'; // ⅔
+const TWO_THIRDS = '2\u20443';
 const THREE_QUARTERS = '¾'; // ¾
-const TIMES = '×'; // ×
+const SEVEN_EIGHTHS = '7\u20448';
 
 /** Mirror C# "0.##": round to ≤2 decimals, trim trailing zeros. */
 function formatDecimal(n: number): string {
@@ -39,11 +41,13 @@ export function formatScaledQuantity(qty: number): string {
   const wholePart = Math.floor(qty);
 
   let fraction: string | null = null;
-  if (fractionalPart >= 0.2 && fractionalPart < 0.3) fraction = QUARTER;
+  if (fractionalPart >= 0.115 && fractionalPart < 0.135) fraction = EIGHTH;
+  else if (fractionalPart >= 0.2 && fractionalPart < 0.3) fraction = QUARTER;
   else if (fractionalPart >= 0.3 && fractionalPart < 0.4) fraction = THIRD;
   else if (fractionalPart >= 0.45 && fractionalPart < 0.55) fraction = HALF;
   else if (fractionalPart >= 0.6 && fractionalPart < 0.7) fraction = TWO_THIRDS;
   else if (fractionalPart >= 0.7 && fractionalPart < 0.8) fraction = THREE_QUARTERS;
+  else if (fractionalPart >= 0.865 && fractionalPart < 0.885) fraction = SEVEN_EIGHTHS;
 
   if (fraction != null) {
     return wholePart > 0 ? `${wholePart} ${fraction}` : fraction;
@@ -80,23 +84,4 @@ export function formatExactQuantity(qty: number): string {
 
   // Decimal fallback.
   return formatDecimal(qty);
-}
-
-/** Scaling factor = scaledServings / baseServings (1 when base is null/0). */
-export function getScalingFactor(baseServings: number | null, scaledServings: number): number {
-  if (baseServings == null || baseServings === 0) return 1;
-  return scaledServings / baseServings;
-}
-
-/** Apply a scaling factor to one quantity. */
-export function getScaledQuantity(original: number, factor: number): number {
-  return original * factor;
-}
-
-/** The "×2" / "½×" / "1.5×" badge for the drawer. Ports Recipes.razor:930-937. */
-export function getScalingLabel(factor: number): string {
-  if (factor === 2) return `2${TIMES}`;
-  if (factor === 0.5) return `${HALF}${TIMES}`;
-  if (factor === 1.5) return `1.5${TIMES}`;
-  return `${formatDecimal(factor)}${TIMES}`;
 }

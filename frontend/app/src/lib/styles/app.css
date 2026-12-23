@@ -1,9 +1,10 @@
 /*
- * Global base stylesheet for the SvelteKit shell. Imported once in +layout.svelte.
- * Provides the design tokens + a minimal reset + the shell's body base so every
- * route inherits the app look (font, colours, dark background).
+ * Global base stylesheet for the SvelteKit shell. Imported once in +layout.svelte: fonts, tokens, a minimal
+ * reset, the shared button shapes and the photo's flight between the plan and a recipe.
  */
 
+@import './literata/literata.css';
+@import '@fontsource-variable/schibsted-grotesk/wght.css';
 @import './tokens.css';
 
 *,
@@ -13,10 +14,9 @@
 }
 
 html {
-  /* The pre-paint script in app.html sets html.style.backgroundColor to #121212
-     when dark is active, so the very first paint has no light flash. Keep the
-     token-driven background here as the steady-state value. */
   background: var(--color-background);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--color-text) 14%, transparent);
 }
 
 body {
@@ -30,6 +30,768 @@ body {
 
 a {
   color: inherit;
+}
+
+/* Titles are set like dish names; everything a person presses or reads through is in the sans. */
+h1,
+h2 {
+  font-family: var(--dish);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--brass);
+}
+input[role='switch'] {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border-radius: 16px;
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--color-line-strong);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color var(--quick);
+}
+input[role='switch']::after {
+  content: '';
+  position: absolute;
+  inset: 6px auto auto 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text-soft);
+  transition: transform var(--quick);
+}
+input[role='switch']:checked {
+  background: var(--brass);
+  box-shadow: none;
+}
+input[role='switch']:checked::after {
+  background: #f3f7f0;
+  transform: translateX(20px) scale(1.25);
+}
+input[type='file']::file-selector-button {
+  min-height: 44px;
+  margin-right: 12px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--recess);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ── A dialog that asks one thing ────────────────────────────────────── */
+dialog.sh-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--shade);
+}
+dialog::backdrop {
+  background: var(--scrim);
+}
+.sh-dialog > :is(form, div) {
+  display: grid;
+  gap: 14px;
+  padding: 20px 24px 24px;
+}
+.sh-dialog h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.sh-dialog p {
+  margin: 0;
+  color: var(--text-soft);
+  line-height: 1.5;
+}
+.sh-dialog .ends {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+.sh-dialog .ends > :last-child {
+  min-width: 132px;
+}
+@media (max-width: 599.98px) {
+  .sh-dialog .ends > * {
+    flex: 1;
+  }
+}
+
+/* ── People to pick from, one flat row each ──────────────────────────── */
+.people-rows {
+  display: grid;
+  gap: 3px;
+}
+.people-rows > :is(button, label) {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 14px;
+  border: 0;
+  background: var(--recess);
+  color: var(--text);
+  font: 600 1.0625rem/1.25 var(--ui);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.people-rows small {
+  display: block;
+  color: var(--text-soft);
+  font: 500 0.9375rem/1.3 var(--ui);
+}
+.people-rows > label:has(input:checked) {
+  background: var(--now);
+  color: var(--on-now);
+}
+.people-rows input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+@media (hover: hover) {
+  .people-rows > :is(button, label:not(:has(input:checked))):hover {
+    background: var(--recess-deep);
+  }
+}
+
+/* ── A form in a sheet: from the bottom on a phone, in the middle on anything wider ── */
+dialog.form-sheet {
+  width: min(560px, 100%);
+  max-width: 100%;
+  max-height: 90dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--shade);
+  overflow: hidden;
+}
+dialog.form-sheet.wide {
+  width: min(720px, 100%);
+}
+.form-sheet > :is(form, div) {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.form-sheet h2 {
+  margin: 0;
+  padding: 18px 20px 8px;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.form-sheet .body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 22px;
+  padding: 6px 20px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.form-sheet footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 10px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+}
+.form-sheet footer > .danger {
+  margin-right: auto;
+}
+.form-sheet footer > [role='alert'] {
+  flex: 1 1 200px;
+}
+@media (min-width: 600px) {
+  dialog.form-sheet {
+    margin: auto;
+    border-radius: 14px;
+  }
+  .form-sheet h2 {
+    padding: 20px 24px 8px;
+  }
+  .form-sheet .body {
+    padding: 6px 24px 24px;
+  }
+  .form-sheet footer {
+    padding: 12px 24px 16px;
+  }
+}
+
+/* ── A labelled field ────────────────────────────────────────────────── */
+.field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+}
+.field > :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea),
+.entry {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 12px;
+  border: 1.5px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--text);
+  font: 500 1.0625rem/1.4 var(--ui);
+}
+fieldset.field {
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.field[disabled] {
+  opacity: 0.45;
+}
+.field > legend {
+  margin-bottom: 5px;
+  padding: 0;
+}
+.field > input[type='file'] {
+  width: 100%;
+  min-width: 0;
+  color: var(--text-soft);
+  font: 500 1rem/1.3 var(--ui);
+}
+.color-well.color-well {
+  width: 64px;
+  height: 50px;
+  min-height: 0;
+  padding: 4px;
+  border: 1.5px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--paper);
+  cursor: pointer;
+}
+/* The words on the left, the switch at the end of the row. */
+.field.switch {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 48px;
+  color: var(--text);
+  font-size: 1.0625rem;
+}
+.hint {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+/* An entry and the button that takes it. */
+.entry-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.entry-line > .entry {
+  flex: 1 1 160px;
+  width: auto;
+}
+.entry-line > :is(.b-now, .b-plain) {
+  min-height: 50px;
+}
+/* A small form inside a form. */
+.inset-form {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: var(--ground);
+}
+.field.field > textarea,
+textarea.entry {
+  padding: 11px 12px;
+  resize: vertical;
+}
+.field > :is(input, select, textarea):focus-visible,
+.entry:focus-visible {
+  border-color: var(--focus);
+  outline: 1.5px solid var(--focus);
+  outline-offset: 0;
+}
+::placeholder {
+  color: var(--text-soft);
+  opacity: 1;
+}
+
+/* Phones: a dialog of buttons rises from the bottom edge, under the thumb. One with a text field stays in the middle,
+   where the keyboard leaves it alone. */
+@media (max-width: 599.98px) {
+  dialog.sh-dialog:not(:has(form)),
+  dialog.sl-dialog {
+    inset: auto 0 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    border-radius: 14px 14px 0 0 !important;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────
+   .b-now is the one next thing to do. .b-plain is everything else. */
+.b-now,
+.b-plain,
+.b-danger,
+.b-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 8px;
+  font: 600 1rem/1.2 var(--ui);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--quick);
+}
+.b-now {
+  background: var(--brass);
+  color: var(--on-brass);
+}
+.b-plain {
+  background: var(--recess);
+  color: var(--text);
+}
+/* Now: ink, wherever it is. */
+.on-now {
+  --focus: var(--brass);
+  --amount: #c9d6a4;
+}
+.on-now .b-plain {
+  background: var(--now-raised);
+  color: var(--on-now);
+}
+/* Takes something away for good. */
+.b-danger {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+.b-text {
+  padding: 0 10px;
+  background: none;
+  color: inherit;
+}
+.b-text.danger {
+  color: var(--danger);
+}
+/* Only where a pointer hovers: on a phone a tap would leave the button looking pressed. */
+@media (hover: hover) {
+  .b-now:hover {
+    background: var(--brass-press);
+  }
+  .b-plain:hover {
+    background: color-mix(in srgb, var(--recess) 88%, var(--text));
+  }
+  .on-now .b-plain:hover {
+    background: var(--now-line);
+  }
+  .b-text:hover {
+    background: var(--color-action-hover);
+  }
+}
+.b-now:disabled,
+.b-plain:disabled,
+.b-danger:disabled,
+.b-text:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.b-now:active:not(:disabled),
+.b-plain:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* ── A row of choices ────────────────────────────────────────────────────
+   Views, filters, aisles: one flat strip, and the one you are in is on ink. */
+.choices {
+  display: flex;
+  gap: 3px;
+}
+.choices button,
+.choice {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--recess);
+  color: var(--text);
+  font: 500 1rem/1 var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.choices button:focus-visible,
+.choice:focus-visible {
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .choices button:hover,
+  .choice:hover {
+    background: var(--recess-deep);
+  }
+}
+.choices button:is([aria-pressed='true'], [aria-selected='true']),
+.choice:is([aria-pressed='true'], [aria-selected='true']) {
+  background: var(--now);
+  color: var(--on-now);
+  font-weight: 650;
+}
+
+/* A strip that slides sideways fades out where it goes on. The space at its end keeps the last one clear of the fade. */
+.slides {
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 16px 40px;
+  mask-image: linear-gradient(to left, transparent, #000 36px);
+}
+.slides::after {
+  content: '';
+  flex: 0 0 32px;
+}
+
+/* More choices than fit on one line. */
+.choices.wrap {
+  flex-wrap: wrap;
+}
+/* A few short ones, sharing the width. */
+.choices.even > * {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 2px;
+}
+/* The one that adds a choice. */
+.choices button.more {
+  background: none;
+  color: var(--text-soft);
+  box-shadow: inset 0 0 0 1.5px var(--color-line-strong);
+}
+
+/* The same, as radio buttons or checkboxes in a form. The box is hidden; the word is the control. */
+.choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.choice:has(input:checked) {
+  background: var(--now);
+  color: var(--on-now);
+  font-weight: 650;
+}
+.choice:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.choice:has(input:disabled) {
+  cursor: default;
+}
+
+/* ── What a page says when it is waiting, empty or stuck ───────────────── */
+.waiting {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--text-soft);
+  animation: late 0s 300ms both;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}
+/* Work that takes more than a moment, with the words beside it. */
+.spin {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--color-line-strong);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.nothing {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  max-width: 46ch;
+  padding: 20px 0 28px;
+  color: var(--text-soft);
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+.nothing p {
+  margin: 0;
+}
+.nothing b {
+  color: var(--text);
+  font: 650 1.5rem/1.2 var(--dish);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.nothing :is(.b-now, .b-plain) {
+  margin-top: 10px;
+}
+.problem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  margin: 0 0 12px;
+  padding: 4px 8px 4px 16px;
+  background: color-mix(in srgb, var(--danger) 12%, var(--paper));
+  color: var(--danger);
+}
+.problem .b-text {
+  flex: none;
+}
+
+/* ── A titled part of a page: the name, a count or a note, a rule under both ── */
+.part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 0 0 9px;
+  border-bottom: 2px solid var(--color-line-strong);
+  font: 650 1.25rem/1.25 var(--dish);
+  letter-spacing: -0.01em;
+}
+.part-head small {
+  color: var(--text-soft);
+  font: 500 0.9375rem/1.3 var(--ui);
+  letter-spacing: 0;
+}
+
+/* ── Pages made of parts: a form, a list ──────────────────────────────── */
+.page-lead {
+  max-width: 68ch;
+  margin: 0 0 22px;
+  color: var(--text-soft);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.text-link {
+  margin: -12px 0;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.page-part {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+.page-two {
+  display: grid;
+  gap: 34px 40px;
+  margin-top: 8px;
+}
+@media (min-width: 1100px) {
+  .page-two {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    grid-auto-rows: min-content;
+  }
+  .page-two > * {
+    grid-column: 1;
+  }
+  .page-two > .main {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+}
+/* One flat row a thing: what it is, then what can be done to it. */
+.flat-rows {
+  list-style: none;
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+}
+.flat-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 54px;
+  padding: 0 4px 0 14px;
+  background: var(--paper);
+}
+.flat-row .what {
+  min-width: 0;
+  padding: 9px 0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.flat-row b {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.flat-row small {
+  display: block;
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+}
+.flat-row .acts {
+  display: flex;
+  gap: 3px;
+}
+.row-tag {
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+}
+.row-grip {
+  justify-self: center;
+  width: 12px;
+  height: 18px;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 2px) 0 0 / 6px 6px;
+  color: var(--text-soft);
+  cursor: grab;
+}
+/* A small picture button at the end of a row. */
+.row-tool {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+.row-tool:hover {
+  background: var(--color-action-hover);
+  color: var(--text);
+}
+
+/* ── Card stock ──────────────────────────────────────────────────────────
+   A dish with no photo keeps one colour everywhere it is shown. */
+.tone-0 {
+  --card: var(--card-0);
+  --card-text: var(--card-0-text);
+}
+.tone-1 {
+  --card: var(--card-1);
+  --card-text: var(--card-1-text);
+}
+.tone-2 {
+  --card: var(--card-2);
+  --card-text: var(--card-2-text);
+}
+.tone-3 {
+  --card: var(--card-3);
+  --card-text: var(--card-3-text);
+}
+.tone-plain {
+  --card: var(--card-plain);
+  --card-text: var(--card-plain-text);
+}
+
+/* ── The photo opening into the recipe ───────────────────────────────── */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+::view-transition-old(dish),
+::view-transition-new(dish) {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* iOS Safari zooms the whole page when a text field under 16px takes focus, and

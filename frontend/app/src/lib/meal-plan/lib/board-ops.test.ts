@@ -1,27 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  applyEntryMove,
-  buildZones,
-  dragId,
-  findCrossSlotEntry,
-  replaceEntry,
-  weekMealRows,
-  zoneKey,
-  type DragEntry,
-} from './board-ops';
+import { applyEntryMove, replaceEntry, weekMealRows } from './board-ops';
 import type { MealPlanEntryDto, MealType } from './types';
-
-// ─────────────────────────────────────────────────────────────────────────
-// Drag-to-assign transforms. The store (state.svelte.ts) is a thin reactive
-// shell over these pure functions — the parts unit tests can pin down are the
-// optimistic move, the failure REVERT (the same transform aimed back at the
-// original slot), the server-echo merge, and the zone bucketing contract
-// svelte-dnd-action depends on (`id` on every row; every slot — empty ones
-// included — owning its own array).
-// ─────────────────────────────────────────────────────────────────────────
-
-const WEEK = ['2026-07-06', '2026-07-07', '2026-07-08', '2026-07-09', '2026-07-10', '2026-07-11', '2026-07-12'];
-const MEALS: MealType[] = ['breakfast', 'lunch', 'dinner'];
 
 function entry(overrides: Partial<MealPlanEntryDto> = {}): MealPlanEntryDto {
   return {
@@ -37,49 +16,6 @@ function entry(overrides: Partial<MealPlanEntryDto> = {}): MealPlanEntryDto {
     ...overrides,
   };
 }
-
-describe('buildZones — the per-slot dnd source', () => {
-  it('seeds EVERY day × meal slot, empty ones included (empty slots must be live drop targets)', () => {
-    const zones = buildZones([], WEEK, MEALS);
-    expect(Object.keys(zones)).toHaveLength(21);
-    expect(zones[zoneKey('2026-07-08', 'lunch')]).toEqual([]);
-  });
-
-  it('buckets entries into their slot and augments each row with the dnd `id`', () => {
-    const a = entry({ entryId: 1 });
-    const b = entry({ entryId: 2, mealType: 'lunch' });
-    const zones = buildZones([a, b], WEEK, MEALS);
-
-    const dinner = zones[zoneKey('2026-07-06', 'dinner')];
-    expect(dinner).toHaveLength(1);
-    // svelte-dnd-action hard-requires `id` — entryId alone is not unique across
-    // plans, so the row id compounds both keys (the settings CategoriesApp fix).
-    expect(dinner[0].id).toBe('1:1');
-    expect(dragId(b)).toBe('1:2');
-    expect(zones[zoneKey('2026-07-06', 'lunch')][0].entryId).toBe(2);
-  });
-
-  it('keeps an off-row entry (e.g. a data-carried snack) by creating its key', () => {
-    const snack = entry({ mealType: 'snack' as MealType });
-    const zones = buildZones([snack], WEEK, MEALS);
-    expect(zones[zoneKey('2026-07-06', 'snack' as MealType)]).toHaveLength(1);
-  });
-});
-
-describe('findCrossSlotEntry — destination-drop detection at finalize', () => {
-  it('finds the dropped row by its still-original slot disagreeing with the zone', () => {
-    const dragged: DragEntry = { ...entry(), id: '1:1' }; // still says Mon|dinner
-    const resident: DragEntry = { ...entry({ entryId: 2, date: '2026-07-07', mealType: 'lunch' }), id: '1:2' };
-    expect(findCrossSlotEntry([resident, dragged], '2026-07-07', 'lunch')).toBe(dragged);
-  });
-
-  it('returns null for the source zone / a same-slot reorder (nothing to persist)', () => {
-    const a: DragEntry = { ...entry({ entryId: 1 }), id: '1:1' };
-    const b: DragEntry = { ...entry({ entryId: 2 }), id: '1:2' };
-    expect(findCrossSlotEntry([b, a], '2026-07-06', 'dinner')).toBeNull();
-    expect(findCrossSlotEntry([], '2026-07-06', 'dinner')).toBeNull();
-  });
-});
 
 describe('applyEntryMove — optimistic move + failure revert', () => {
   const others = [entry({ entryId: 2 }), entry({ entryId: 3, mealType: 'breakfast' })];

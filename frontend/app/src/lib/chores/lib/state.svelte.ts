@@ -16,6 +16,7 @@
 // are taken straight from the server DTO. No `new Date('YYYY-MM-DD')` anywhere.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { loadProblem } from '#lib/shared/load-problem.ts';
 import type {
   ChoreBoardDto,
   ChoreDto,
@@ -211,10 +212,8 @@ class BoardStore {
     onLoadError: (e) => {
       if (e instanceof ApiError) {
         console.warn(`Failed to load chore board (HTTP ${e.status}):`, e.message);
-        this.error = "Couldn't load the chore board right now.";
-      } else {
-        this.error = e instanceof Error ? e.message : String(e);
       }
+      this.error = loadProblem(e, this.board != null, "Couldn't load the chore board right now.");
     },
     onLoadIdle: () => {
       // A FIRST load retired by a write (e.g. a default-view save during the initial load) leaves no

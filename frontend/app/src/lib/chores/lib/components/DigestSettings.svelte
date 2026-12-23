@@ -15,9 +15,11 @@
   //   Date from a full ISO timestamp (NOT from 'YYYY-MM-DD') is safe in all
   //   timezones. We never use `new Date('YYYY-MM-DD')`.
   // ─────────────────────────────────────────────────────────────────────────
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import type { DigestDay, DigestSettingsView, DigestSettingsUpdate, WebhookAction } from '../types';
   import { getDigestSettings, updateDigestSettings, ApiError } from '../api';
   import { showToast } from '#lib/shared/toast-store.svelte.ts';
+  import Toasts from '#lib/shared/Toasts.svelte';
 
   interface Props {
     open: boolean;
@@ -97,6 +99,8 @@
       fetchInFlight = false;
     }
   }
+
+  backCloses('digest', () => open, () => onClose());
 
   $effect(() => {
     if (!dialogEl) return;
@@ -185,22 +189,24 @@
   }
 </script>
 
-<dialog bind:this={dialogEl} onclose={onClose} class="ch-sheet">
+<dialog bind:this={dialogEl} onclose={onClose} class="form-sheet">
   <form method="dialog" onsubmit={handleSubmit}>
-    <header class="ch-sheet-head">
+    <header>
       <h2>Weekly Digest</h2>
     </header>
 
-    <div class="ch-sheet-body">
+    <div class="body">
       {#if fetchInFlight}
-        <p class="ch-hint">Loading settings…</p>
+        <p class="waiting">Loading settings…</p>
       {:else if loadError}
-        <p class="ch-sheet-error" role="alert">{loadError}</p>
-        <button type="button" class="ch-btn-ghost" onclick={load}>Retry</button>
+        <div class="problem" role="alert">
+          {loadError}
+          <button type="button" class="b-text" onclick={load}>Retry</button>
+        </div>
       {:else if view}
         <!-- Enabled toggle -->
-        <label class="ch-field ch-toggle-field">
-          <span class="ch-field-label">Send weekly digest</span>
+        <label class="field switch">
+          <span>Send weekly digest</span>
           <input
             type="checkbox"
             role="switch"
@@ -210,14 +216,12 @@
         </label>
 
         <!-- Send day -->
-        <fieldset class="ch-field" disabled={!enabled}>
-          <legend class="ch-field-label">Send day</legend>
-          <div class="ch-chip-row" role="group" aria-label="Send day of week">
+        <fieldset class="field" disabled={!enabled}>
+          <legend>Send day</legend>
+          <div class="choices even" role="group" aria-label="Send day of week">
             {#each DAYS as day (day.id)}
               <button
                 type="button"
-                class="ch-chip"
-                class:active={sendDayOfWeek === day.id}
                 aria-pressed={sendDayOfWeek === day.id}
                 onclick={() => (sendDayOfWeek = day.id)}
               >
@@ -228,9 +232,9 @@
         </fieldset>
 
         <!-- Send hour -->
-        <fieldset class="ch-field" disabled={!enabled}>
-          <legend class="ch-field-label">Send time (local)</legend>
-          <div class="ch-hour-row">
+        <fieldset class="field" disabled={!enabled}>
+          <legend>Send time (local)</legend>
+          <div class="hour">
             <input
               type="range"
               min="0"
@@ -238,20 +242,19 @@
               step="1"
               bind:value={sendHourLocal}
               aria-label="Send hour"
-              class="ch-hour-slider"
             />
-            <span class="ch-hour-label">{formatHour(sendHourLocal)}</span>
+            <span>{formatHour(sendHourLocal)}</span>
           </div>
         </fieldset>
 
         <!-- Webhook (WRITE-ONLY — MN7) -->
-        <fieldset class="ch-field">
-          <legend class="ch-field-label">Discord webhook</legend>
+        <fieldset class="field">
+          <legend>Discord webhook</legend>
 
           <!-- Status display: show hasWebhook + hint. NEVER show the actual URL. -->
-          <p class="ch-hint ch-webhook-status">
+          <p class="hint">
             {#if webhookAction === 'clear'}
-              <span class="ch-webhook-pending-clear">Will be removed on save.</span>
+              <span class="gone">Will be removed on save.</span>
             {:else if view.hasWebhook && webhookAction === 'keep'}
               Webhook set ••••{view.webhookHint ?? ''}
             {:else if !view.hasWebhook && webhookAction === 'keep'}
@@ -263,7 +266,7 @@
 
           {#if webhookAction === 'clear'}
             <!-- Pending removal — offer an undo -->
-            <button type="button" class="ch-btn-ghost ch-webhook-undo" onclick={handleKeepWebhook}>
+            <button type="button" class="b-plain fit" onclick={handleKeepWebhook}>
               Undo remove
             </button>
           {:else if webhookAction === 'set'}
@@ -272,12 +275,12 @@
               type="url"
               autocomplete="off"
               placeholder="https://discord.com/api/webhooks/…"
-              class="ch-webhook-input"
+              class="entry"
               aria-label="New Discord webhook URL"
               value={pendingWebhookUrl}
               oninput={onWebhookInput}
             />
-            <button type="button" class="ch-btn-ghost ch-webhook-undo" onclick={handleKeepWebhook}>
+            <button type="button" class="b-plain fit" onclick={handleKeepWebhook}>
               Cancel replacement
             </button>
           {:else}
@@ -286,7 +289,7 @@
               type="url"
               autocomplete="off"
               placeholder={view.hasWebhook ? 'Paste a new URL to replace it' : 'Paste Discord webhook URL'}
-              class="ch-webhook-input"
+              class="entry"
               aria-label="Replace Discord webhook URL"
               value={pendingWebhookUrl}
               oninput={onWebhookInput}
@@ -294,7 +297,7 @@
             {#if view.hasWebhook}
               <button
                 type="button"
-                class="ch-btn-ghost ch-webhook-remove"
+                class="b-text danger fit"
                 onclick={handleRemoveWebhook}
               >
                 Remove webhook
@@ -305,249 +308,56 @@
 
         <!-- Last sent -->
         {#if view.lastSentAt}
-          <p class="ch-hint ch-last-sent">
+          <p class="hint">
             Last sent: {formatLastSent(view.lastSentAt)}
           </p>
         {/if}
 
         {#if localError}
-          <p class="ch-sheet-error" role="alert">{localError}</p>
+          <p class="problem" role="alert">{localError}</p>
         {/if}
       {/if}
     </div>
 
-    <footer class="ch-sheet-actions">
-      <button type="button" class="ch-btn-ghost" onclick={onClose} disabled={submitting}>
+    <footer>
+      <button type="button" class="b-plain" onclick={onClose} disabled={submitting}>
         Cancel
       </button>
       <button
         type="submit"
-        class="ch-btn-primary"
+        class="b-now"
         disabled={submitting || fetchInFlight || !!loadError}
       >
         {submitting ? 'Saving…' : 'Save settings'}
       </button>
     </footer>
   </form>
+  <Toasts />
 </dialog>
 
 <style>
-  .ch-sheet {
-    border: none;
-    padding: 0;
-    background: var(--color-surface);
-    color: var(--color-text);
-    box-shadow: var(--shadow-4);
-    width: min(520px, 100vw);
-    max-height: 90vh;
-    margin: auto auto 0;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-  }
-  @media (min-width: 600px) {
-    .ch-sheet {
-      margin: auto;
-      border-radius: var(--radius-md);
-    }
-  }
-  .ch-sheet::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .ch-sheet form {
-    display: flex;
-    flex-direction: column;
-    max-height: 90vh;
-  }
-  .ch-sheet-head {
-    padding: 20px 24px 8px;
-  }
-  .ch-sheet-head h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  .ch-sheet-body {
-    overflow-y: auto;
-    padding: 8px 24px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-
-  .ch-field {
-    border: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .ch-field[disabled] {
-    opacity: 0.45;
-    pointer-events: none;
-  }
-  .ch-field-label {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--color-text-muted);
-    padding: 0;
-  }
-
-  /* Toggle row */
-  .ch-toggle-field {
-    flex-direction: row;
+  .hour {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
+    gap: 14px;
+    min-height: 48px;
+    color: var(--text);
+    font-size: 1.0625rem;
   }
-  .ch-toggle-field input[type='checkbox'] {
-    width: 44px;
-    height: 24px;
-    cursor: pointer;
-    accent-color: var(--color-primary);
-  }
-
-  /* Day chips */
-  .ch-chip-row {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .ch-chip {
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border: 1px solid var(--color-line-strong);
-    background: transparent;
-    color: var(--color-text-muted);
-    padding: 6px 10px;
-    min-height: 36px;
-    border-radius: 18px;
-    cursor: pointer;
-    transition:
-      background-color 0.15s,
-      color 0.15s,
-      border-color 0.15s;
-  }
-  .ch-chip.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #fff;
-  }
-  .ch-chip:hover:not(.active) {
-    background: var(--color-action-hover);
-    color: var(--color-text);
-  }
-
-  /* Hour slider */
-  .ch-hour-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .ch-hour-slider {
-    flex: 1;
-    accent-color: var(--color-primary);
+  .hour input {
+    height: 44px;
+    accent-color: var(--brass);
     cursor: pointer;
   }
-  .ch-hour-label {
-    font-size: 0.875rem;
-    color: var(--color-text);
-    min-width: 108px;
-    white-space: nowrap;
+  .hour span {
+    min-width: 5.5em;
+    text-align: right;
   }
-
-  /* Webhook */
-  .ch-webhook-status {
-    margin-bottom: 4px;
+  .gone {
+    color: var(--danger);
   }
-  .ch-webhook-pending-clear {
-    color: var(--color-error);
-    font-style: italic;
-  }
-  .ch-webhook-input {
-    font: inherit;
-    color: inherit;
-    padding: 10px 12px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    min-height: 44px;
-    width: 100%;
-    box-sizing: border-box;
-  }
-  .ch-webhook-input:focus {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-    border-color: var(--color-primary);
-  }
-  .ch-webhook-remove {
-    align-self: flex-start;
-    color: var(--color-error);
-    font-size: 0.875rem;
-    padding: 4px 0;
-  }
-  .ch-webhook-remove:hover {
-    background: transparent;
-    text-decoration: underline;
-  }
-  .ch-webhook-undo {
-    align-self: flex-start;
-    font-size: 0.875rem;
-    padding: 4px 0;
-  }
-
-  .ch-last-sent {
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-    margin: 0;
-  }
-
-  .ch-hint {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-  .ch-sheet-error {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-error);
-  }
-
-  .ch-sheet-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 16px 24px calc(20px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--color-line);
-  }
-  .ch-btn-ghost,
-  .ch-btn-primary {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    border: none;
-    cursor: pointer;
-    min-height: 44px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-  }
-  .ch-btn-ghost {
-    background: transparent;
-    color: var(--color-primary);
-  }
-  .ch-btn-ghost:hover:not(:disabled) {
-    background: var(--color-action-hover);
-  }
-  .ch-btn-primary {
-    background: var(--color-primary);
-    color: #fff;
-    box-shadow: var(--shadow-1);
-  }
-  .ch-btn-primary:hover:not(:disabled) {
-    background: var(--color-primary-hover);
-  }
-  .ch-btn-primary:disabled,
-  .ch-btn-ghost:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  .fit {
+    justify-self: start;
   }
 </style>

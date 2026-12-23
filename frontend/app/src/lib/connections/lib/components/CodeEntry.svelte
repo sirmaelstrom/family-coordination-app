@@ -12,14 +12,14 @@
   }
 </script>
 
-<section class="con-card">
-  <h2 class="con-card-title">Enter a Code</h2>
-  <p class="con-card-sub">Got a code from someone? Enter it below.</p>
+<section class="page-part">
+  <h2 class="part-head">Enter a Code</h2>
+  <p class="hint">Got a code from someone? Enter it below.</p>
 
   {#if !store.showConfirm}
-    <div class="con-entry-row">
+    <div class="entry-line">
       <input
-        class="con-code-input"
+        class="entry"
         type="text"
         autocomplete="off"
         autocapitalize="characters"
@@ -32,28 +32,42 @@
         onkeydown={onKeydown}
         disabled={store.validating}
       />
-      <button type="button" class="con-btn-primary" onclick={() => store.validate()} disabled={!store.canSubmit}>
-        {#if store.validating}<span class="con-spinner"></span>{/if}
+      <button type="button" class="b-plain" onclick={() => store.validate()} disabled={!store.canSubmit}>
+        {#if store.validating}<span class="spin"></span>{/if}
         Submit
       </button>
     </div>
 
     {#if store.codeError}
-      <div class="con-alert con-alert-warning" role="alert" style="margin-top: 12px;">{store.codeError}</div>
+      <p class="problem" role="alert">{store.codeError}</p>
     {/if}
   {:else}
-    <div class="con-alert con-alert-info" style="margin-bottom: 16px;">
-      Connecting with <strong>{store.pendingHouseholdName}</strong> lets both families browse each other's recipes.
-      They can see your recipes but can't change them. You can disconnect anytime.
-    </div>
-    <div class="con-actions">
-      <button type="button" class="con-btn-outline" onclick={() => store.cancelConfirm()} disabled={store.accepting}>
-        Cancel
-      </button>
-      <button type="button" class="con-btn-primary" onclick={() => store.accept()} disabled={store.accepting}>
-        {#if store.accepting}<span class="con-spinner"></span>{/if}
-        Connect
-      </button>
+    <div class="inset-form">
+      <p>
+        Connecting with <strong>{store.pendingHouseholdName}</strong> lets both families browse each other's recipes.
+        They can see your recipes but can't change them. You can disconnect anytime.
+      </p>
+      <div>
+        <button type="button" class="b-plain" onclick={() => store.cancelConfirm()} disabled={store.accepting}>Cancel</button>
+        <button type="button" class="b-now" onclick={() => store.accept()} disabled={store.accepting}>
+          {#if store.accepting}<span class="spin"></span>{/if}
+          Connect
+        </button>
+      </div>
     </div>
   {/if}
 </section>
+
+<style>
+  .entry {
+    letter-spacing: 0.12em;
+  }
+  .inset-form p {
+    margin: 0;
+    line-height: 1.45;
+  }
+  .inset-form > div {
+    display: flex;
+    gap: 6px;
+  }
+</style>

@@ -18,7 +18,8 @@ declare global {
 }
 
 const DARK_CLASS = 'mud-theme-dark';
-const DARK_BG = '#121212';
+/** --ground in tokens.css, for the page behind the app and the browser's own bar. */
+const GROUND = { dark: '#111d18', light: '#dde6e1' };
 const STORAGE_KEY = 'darkMode';
 
 function writePref(name: string, value: string): void {
@@ -70,13 +71,10 @@ class ThemeStore {
   #apply(): void {
     if (typeof document === 'undefined') return;
     const el = document.documentElement;
-    if (this.#dark) {
-      el.classList.add(DARK_CLASS);
-      el.style.backgroundColor = DARK_BG;
-    } else {
-      el.classList.remove(DARK_CLASS);
-      el.style.backgroundColor = '';
-    }
+    const ground = this.#dark ? GROUND.dark : GROUND.light;
+    el.classList.toggle(DARK_CLASS, this.#dark);
+    el.style.backgroundColor = ground;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ground);
   }
 }
 

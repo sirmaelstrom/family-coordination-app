@@ -4,6 +4,7 @@
   // name / category / notes fields. Unit autocomplete is a static list; the
   // ingredient-name autocomplete pulls server suggestions (≥2 chars). A "Bulk
   // Paste" button opens the bulk dialog (hosted by EditApp).
+  import Icon from '#lib/shell/Icon.svelte';
   import type { NewIngredientInput } from '../recipeEditStore.svelte';
   import { parseIngredient, ingredientSuggestions } from '../api';
   import { showToast } from '#lib/shared/toast-store.svelte.ts';
@@ -114,39 +115,38 @@
   }
 </script>
 
-<div class="rc-entry">
-  <div class="rc-raw-row">
+<div class="new">
+  <div class="entry-line">
     <input
       type="text"
-      class="rc-input"
+      class="entry"
       placeholder="Add ingredient (e.g., '2 cups flour' or '1/2 lb chicken, boneless')"
       bind:value={rawInput}
       onkeydown={handleKeyDown}
       onblur={handleRawBlur}
     />
-    <button type="button" class="rc-icon-add" aria-label="Parse / add" onclick={add}>＋</button>
+    <button type="button" class="b-plain" aria-label="Parse / add" onclick={add}><Icon name="add" size={22} /></button>
   </div>
 
   {#if showParsed}
-    <div class="rc-parsed-grid">
-      <label class="rc-field rc-col-qty">
-        <span class="rc-field-label">Quantity</span>
-        <input type="text" class="rc-input" bind:value={quantity} />
+    <div class="parts">
+      <label class="field qty">
+        <span>Quantity</span>
+        <input type="text" bind:value={quantity} />
       </label>
-      <label class="rc-field rc-col-unit">
-        <span class="rc-field-label">Unit</span>
-        <input type="text" class="rc-input" list="rc-unit-list" bind:value={unit} />
+      <label class="field unit">
+        <span>Unit</span>
+        <input type="text" list="rc-unit-list" bind:value={unit} />
         <datalist id="rc-unit-list">
           {#each UNITS as u (u)}
             <option value={u}></option>
           {/each}
         </datalist>
       </label>
-      <label class="rc-field rc-col-name">
-        <span class="rc-field-label">Ingredient</span>
+      <label class="field name">
+        <span>Ingredient</span>
         <input
           type="text"
-          class="rc-input"
           list="rc-name-list"
           value={name}
           oninput={(e) => onNameInput(e.currentTarget.value)}
@@ -157,119 +157,71 @@
           {/each}
         </datalist>
       </label>
-      <label class="rc-field rc-col-cat">
-        <span class="rc-field-label">Category</span>
-        <select class="rc-input" bind:value={category}>
+      <label class="field cat">
+        <span>Category</span>
+        <select bind:value={category}>
           {#each categories as cat (cat)}
             <option value={cat}>{cat}</option>
           {/each}
         </select>
       </label>
-      <div class="rc-col-add">
-        <button type="button" class="rc-btn-solid" onclick={add}>Add</button>
+      <div class="add">
+        <button type="button" class="b-plain" onclick={add}>Add</button>
       </div>
-      <label class="rc-field rc-col-notes">
-        <span class="rc-field-label">Notes (optional)</span>
-        <input type="text" class="rc-input" bind:value={notes} />
+      <label class="field notes">
+        <span>Notes (optional)</span>
+        <input type="text" bind:value={notes} />
       </label>
     </div>
   {/if}
 </div>
 
 <style>
-  .rc-entry {
-    margin-bottom: 12px;
-  }
-  .rc-raw-row {
-    display: flex;
-    gap: 8px;
-    align-items: stretch;
-  }
-  .rc-input {
-    font: inherit;
-    padding: 10px 12px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    color: var(--color-text);
-    width: 100%;
-  }
-  .rc-input:focus {
-    outline: none;
-    border-color: var(--color-primary);
-  }
-  .rc-icon-add {
-    flex-shrink: 0;
-    width: 44px;
-    border: 1px solid var(--color-primary);
-    background: transparent;
-    color: var(--color-primary);
-    border-radius: var(--radius-sm);
-    font-size: 1.3rem;
-    line-height: 1;
-    cursor: pointer;
-  }
-  .rc-icon-add:hover {
-    background: var(--color-action-hover);
-  }
-  .rc-parsed-grid {
+  .new {
     display: grid;
-    grid-template-columns: repeat(12, 1fr);
-    gap: 12px;
-    margin-top: 12px;
+    gap: 14px;
   }
-  .rc-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+  .entry-line {
+    flex-wrap: nowrap;
   }
-  .rc-field-label {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
+  .entry-line .b-plain {
+    padding: 0 14px;
   }
-  .rc-col-qty {
-    grid-column: span 2;
+  .parts {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 10px;
   }
-  .rc-col-unit {
-    grid-column: span 2;
+  .qty,
+  .unit {
+    grid-column: span 3;
   }
-  .rc-col-name {
-    grid-column: span 4;
+  .name {
+    grid-column: span 6;
   }
-  .rc-col-cat {
-    grid-column: span 2;
+  .cat {
+    grid-column: span 5;
   }
-  .rc-col-add {
-    grid-column: span 2;
-    display: flex;
-    align-items: flex-end;
+  .notes {
+    grid-column: span 7;
   }
-  .rc-col-notes {
-    grid-column: span 12;
+  .add {
+    grid-column: 1 / -1;
+    display: grid;
+    justify-content: end;
   }
-  @media (max-width: 700px) {
-    .rc-col-qty,
-    .rc-col-unit,
-    .rc-col-name,
-    .rc-col-cat,
-    .rc-col-add,
-    .rc-col-notes {
-      grid-column: span 12;
+  .add button {
+    min-width: 132px;
+  }
+  @media (max-width: 599.98px) {
+    .qty,
+    .unit {
+      grid-column: span 6;
     }
-  }
-  .rc-btn-solid {
-    font: inherit;
-    width: 100%;
-    padding: 10px 16px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: var(--color-primary);
-    color: #fff;
-    cursor: pointer;
-    min-height: 44px;
-    font-weight: 500;
-  }
-  .rc-btn-solid:hover {
-    background: var(--color-primary-hover);
+    .name,
+    .cat,
+    .notes {
+      grid-column: 1 / -1;
+    }
   }
 </style>

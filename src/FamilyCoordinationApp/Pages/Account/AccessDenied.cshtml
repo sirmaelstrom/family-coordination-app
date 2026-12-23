@@ -3,8 +3,7 @@
 @{
     ViewData["Title"] = "Access Denied - Family Kitchen";
 }
-<div class="card center">
-    <div class="brand-mark">🚫</div>
+<div class="card">
     <h1>Access Denied</h1>
 
     @if (Model.IsAuthenticated && !Model.IsInHousehold)

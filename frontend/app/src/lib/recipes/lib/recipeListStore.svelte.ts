@@ -11,7 +11,7 @@
 // query while the tab is visible.
 //
 // Ordering lives in a Resource (quest 41337b6f): no load is dispatched while a
-// favorite/delete write is pending (it is owed and runs once at settle), and a
+// favorite write is pending (it is owed and runs once at settle), and a
 // load already in flight when a write starts is retired. Writes go through
 // mutate(): a 409/other 4xx undoes + reconciles + a calm toast; a 5xx/network
 // failure undoes with an error toast and no reconcile.
@@ -20,6 +20,7 @@
 // store (recipeEditStore.svelte.ts), so WP-5 / WP-6 never collide.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { loadProblem } from '#lib/shared/load-problem.ts';
 import type {
   ConnectedHouseholdDto,
   RecipeListItemDto,
@@ -32,7 +33,6 @@ import {
   listRecipes,
   listConnectedRecipes,
   toggleFavorite as apiToggleFavorite,
-  deleteRecipe as apiDeleteRecipe,
   getConnections,
 } from './api';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
@@ -57,7 +57,7 @@ class RecipeListStore {
   /** True once the first load has resolved — gates the skeleton so search/liveness don't reflash it. */
   private hasLoaded = false;
   /** Load + write ordering. Search / connected-switch / liveness / reconcile all call load(); the
-   *  Resource applies only the latest load, and none that overlaps a pending favorite/delete write. */
+   *  Resource applies only the latest load, and none that overlaps a pending favorite write. */
   #resource = new Resource<{ connected: number | null; dto: RecipeListDto }>({
     fetch: async () => {
       const connected = this.selectedConnectedId;
@@ -79,10 +79,8 @@ class RecipeListStore {
     onLoadError: (e) => {
       if (e instanceof ApiError) {
         console.warn(`Failed to load recipes (HTTP ${e.status}):`, e.message);
-        this.error = "Couldn't load recipes right now.";
-      } else {
-        this.error = e instanceof Error ? e.message : String(e);
       }
+      this.error = loadProblem(e, this.hasLoaded, "Couldn't load recipes right now.");
     },
     onLoadIdle: () => {
       this.loading = false;
@@ -187,37 +185,6 @@ class RecipeListStore {
         failed: "Couldn't update that favorite right now.",
       },
     });
-  }
-
-  /**
-   * Delete a recipe (own household only). Optimistic removal from the grid, then DELETE. On failure
-   * the ONE card goes back at its index (an item-scoped undo: a whole-array restore would also erase
-   * what other writes did meanwhile); a 409/4xx also refetches the truth.
-   */
-  async deleteRecipe(id: number): Promise<void> {
-    const outcome = await this.#resource.mutate({
-      key: `del:${id}`,
-      optimistic: () => {
-        const index = this.recipes.findIndex((r) => r.recipeId === id);
-        if (index < 0) return;
-        const removed = this.recipes[index];
-        this.recipes = this.recipes.filter((r) => r.recipeId !== id);
-        return () => {
-          if (this.recipes.some((r) => r.recipeId === id)) return;
-          const restored = [...this.recipes];
-          restored.splice(Math.min(index, restored.length), 0, removed);
-          this.recipes = restored;
-        };
-      },
-      call: () => apiDeleteRecipe(id),
-      messages: {
-        conflict: 'That recipe changed — refreshing the list.',
-        rejected: 'That recipe changed — refreshing the list.',
-        failed: "Couldn't delete that recipe right now.",
-      },
-    });
-    // The success toast sits outside the write window, so it can never take a failure path.
-    if (outcome === 'ok') showToast({ message: 'Recipe deleted.', kind: 'success' });
   }
 }
 

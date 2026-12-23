@@ -1,7 +1,10 @@
 <script lang="ts">
   // Household image picker (mirrors ImagePickerDialog.razor): a grid of the
   // household's uploaded images (GET /images), click to select, confirm to apply.
+  import Icon from '#lib/shell/Icon.svelte';
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import { listImages, ApiError } from '../api';
+  import Toasts from '#lib/shared/Toasts.svelte';
 
   interface Props {
     open: boolean;
@@ -19,6 +22,8 @@
   let selected = $state<string | null>(null);
   // Re-fetch once per open (the grid can change between opens).
   let loadedWhileOpen = false;
+
+  backCloses('image-picker', () => open, () => onClose());
 
   $effect(() => {
     if (!dialogEl) return;
@@ -62,190 +67,92 @@
   }
 </script>
 
-<dialog bind:this={dialogEl} onclose={onClose} class="rc-dialog">
+<dialog bind:this={dialogEl} onclose={onClose} class="form-sheet wide">
   {#if open}
-    <header class="rc-dialog-head">
-      <h2>Select Image</h2>
-      <button type="button" class="rc-dialog-x" aria-label="Close" onclick={onClose}>×</button>
-    </header>
+    <div>
+      <header><h2>Select Image</h2></header>
 
-    <div class="rc-dialog-body">
-      {#if loading}
-        <div class="rc-picker-status">Loading images…</div>
-      {:else if error}
-        <div class="rc-picker-error" role="alert">{error}</div>
-      {:else if images.length === 0}
-        <div class="rc-picker-status">No images found. Upload an image first using the file picker.</div>
-      {:else}
-        <p class="rc-picker-intro">Previously uploaded household photos.</p>
-        <div class="rc-picker-grid">
-          {#each images as image (image)}
-            <button
-              type="button"
-              class="rc-picker-item"
-              class:rc-picker-selected={selected === image}
-              onclick={() => toggle(image)}
-              aria-pressed={selected === image}
-            >
-              <img src={image} alt="Recipe option" loading="lazy" decoding="async" />
-              {#if selected === image}
-                <span class="rc-picker-check" aria-hidden="true">✓</span>
-              {/if}
-            </button>
-          {/each}
-        </div>
-      {/if}
+      <div class="body">
+        {#if loading}
+          <p class="waiting">Loading images…</p>
+        {:else if error}
+          <p class="problem" role="alert">{error}</p>
+        {:else if images.length === 0}
+          <p class="hint">No images found. Upload an image first using the file picker.</p>
+        {:else}
+          <p class="hint">Previously uploaded household photos.</p>
+          <div class="photos">
+            {#each images as image (image)}
+              <button
+                type="button"
+                onclick={() => toggle(image)}
+                aria-pressed={selected === image}
+              >
+                <img src={image} alt="Recipe option" loading="lazy" decoding="async" />
+                {#if selected === image}
+                  <span aria-hidden="true"><Icon name="check" size={26} weight={2.6} /></span>
+                {/if}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <footer>
+        <button type="button" class="b-plain" onclick={onClose}>Cancel</button>
+        <button type="button" class="b-now" onclick={confirm} disabled={!selected}>Select Image</button>
+      </footer>
     </div>
-
-    <footer class="rc-dialog-actions">
-      <button type="button" class="rc-btn-ghost" onclick={onClose}>Cancel</button>
-      <button type="button" class="rc-btn-solid" onclick={confirm} disabled={!selected}>Select Image</button>
-    </footer>
   {/if}
+  <Toasts />
 </dialog>
 
 <style>
-  .rc-dialog[open] {
-    position: fixed;
-    inset: 0;
-    margin: auto;
-    border: none;
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text);
-    padding: 0;
-    width: min(640px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    box-shadow: var(--shadow-4);
-    display: flex;
-    flex-direction: column;
-  }
-  .rc-dialog::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .rc-dialog-head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 16px 16px 12px 24px;
-    border-bottom: 1px solid var(--color-line);
-  }
-  .rc-dialog-head h2 {
-    margin: 0;
-    flex: 1;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  .rc-dialog-x {
-    flex-shrink: 0;
-    width: 36px;
-    height: 36px;
+  .photos {
     display: grid;
-    place-items: center;
-    border: none;
-    background: transparent;
-    color: var(--color-text-muted);
-    border-radius: var(--radius-sm);
-    font-size: 1.4rem;
-    line-height: 1;
-    cursor: pointer;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 3px;
   }
-  .rc-dialog-x:hover {
-    background: var(--color-action-hover);
-    color: var(--color-text);
-  }
-  .rc-dialog-body {
-    overflow-y: auto;
-    padding: 16px 24px;
-    flex: 1;
-  }
-  .rc-picker-intro {
-    margin: 0 0 12px;
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-  }
-  .rc-picker-status {
-    padding: 24px 0;
-    text-align: center;
-    color: var(--color-text-muted);
-  }
-  .rc-picker-error {
-    padding: 12px 16px;
-    border-left: 4px solid var(--color-error);
-    background: rgba(229, 57, 53, 0.08);
-    color: var(--color-error);
-    border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-  }
-  .rc-picker-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: 12px;
-  }
-  .rc-picker-item {
+  .photos button {
     position: relative;
-    padding: 0;
     aspect-ratio: 1;
-    border-radius: 8px;
-    overflow: hidden;
+    padding: 0;
+    border: 0;
+    background: var(--recess);
     cursor: pointer;
-    border: 3px solid transparent;
-    background: var(--color-action-hover);
   }
-  .rc-picker-item:hover {
-    border-color: var(--color-primary);
-  }
-  .rc-picker-selected {
-    border-color: var(--color-success);
-  }
-  .rc-picker-item img {
+  img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    display: block;
+    filter: var(--choice);
   }
-  .rc-picker-check {
+  button[aria-pressed='true'] img {
+    filter: var(--lit);
+  }
+  button[aria-pressed='true'] {
+    outline: 3px solid var(--brass);
+    outline-offset: -3px;
+    z-index: 1;
+  }
+  .photos button:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    z-index: 2;
+  }
+  button[aria-pressed='true'] img {
+    border: 3px solid var(--brass);
+  }
+  .photos span {
     position: absolute;
-    inset: 0;
+    right: 3px;
+    bottom: 3px;
     display: grid;
     place-items: center;
-    background: rgba(0, 0, 0, 0.3);
-    color: var(--color-success);
-    font-size: 2rem;
-  }
-  .rc-dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 24px calc(16px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--color-line);
-  }
-  .rc-btn-ghost,
-  .rc-btn-solid {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    border: none;
-    cursor: pointer;
-    min-height: 44px;
-    font-weight: 500;
-  }
-  .rc-btn-ghost {
-    background: transparent;
-    color: var(--color-text-muted);
-  }
-  .rc-btn-ghost:hover {
-    background: var(--color-action-hover);
-  }
-  .rc-btn-solid {
-    background: var(--color-primary);
-    color: #fff;
-  }
-  .rc-btn-solid:hover:not(:disabled) {
-    background: var(--color-primary-hover);
-  }
-  .rc-btn-solid:disabled {
-    opacity: 0.6;
-    cursor: default;
+    width: 36px;
+    height: 36px;
+    background: var(--brass);
+    color: var(--on-brass);
   }
 </style>

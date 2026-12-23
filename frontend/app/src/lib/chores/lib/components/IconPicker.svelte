@@ -9,12 +9,14 @@
   interface Props {
     /** Currently-selected icon (emoji), or null for none. */
     value: string | null;
-    /** Notified with the picked emoji. */
+    /** Notified with the picked emoji, or '' when "none" is picked. */
     onSelect: (icon: string) => void;
     /** Optional preset palette override. */
     icons?: string[];
     /** Accessible group label. */
     label?: string;
+    /** The words for "no icon", first in the row. Left out where an icon is required. */
+    none?: string;
   }
 
   // Curated palette covering the standard household rooms people set up, plus
@@ -42,59 +44,65 @@
     '🪑', '🏋️',
   ];
 
-  let { value, onSelect, icons = DEFAULT_ICONS, label = 'Icon' }: Props = $props();
+  let { value, onSelect, icons = DEFAULT_ICONS, label = 'Icon', none }: Props = $props();
 </script>
 
-<div class="ch-iconpick" role="group" aria-label={label}>
+<div class="icons" role="group" aria-label={label}>
+  {#if none}
+    <button type="button" class="none" aria-pressed={!value} onclick={() => onSelect('')}>{none}</button>
+  {/if}
   {#each icons as icon (icon)}
-    <button
-      type="button"
-      class="ch-iconpick-opt"
-      class:active={value === icon}
-      aria-pressed={value === icon}
-      aria-label={icon}
-      onclick={() => onSelect(icon)}
-    >
-      {icon}
-    </button>
+    <button type="button" aria-pressed={value === icon} aria-label={icon} onclick={() => onSelect(icon)}>{icon}</button>
   {/each}
 </div>
 
 <style>
-  .ch-iconpick {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+  .icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 3px;
   }
-  .ch-iconpick-opt {
-    font: inherit;
-    font-size: 1.125rem;
-    line-height: 1;
-    width: 40px;
-    height: 40px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid var(--color-line-strong);
-    background: transparent;
-    border-radius: var(--radius-sm);
+  button {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: var(--recess);
+    color: var(--text);
+    font: 500 1.375rem/1 var(--ui);
     cursor: pointer;
-    transition:
-      border-color 0.15s,
-      background-color 0.15s,
-      transform 0.1s;
-    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
-  .ch-iconpick-opt:hover:not(.active) {
-    background: var(--color-action-hover);
+  .none {
+    grid-column: span 2;
+    font-size: 1rem;
   }
-  .ch-iconpick-opt.active {
-    border-color: var(--color-primary);
-    background: var(--color-action-hover);
-    box-shadow: inset 0 0 0 1px var(--color-primary);
+  button:hover {
+    background: var(--recess-deep);
   }
-  .ch-iconpick-opt:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 1px;
+  button:focus-visible {
+    outline-offset: -3px;
+  }
+  button[aria-pressed='true'] {
+    background: var(--now);
+    color: var(--on-now);
+    box-shadow: inset 0 0 0 2px var(--on-now-soft);
+  }
+  /* Phones: two rows that slide sideways, so the rest of the form stays in view. */
+  @media (max-width: 599.98px) {
+    .icons {
+      grid-template: repeat(2, 48px) / none;
+      grid-auto-columns: 48px;
+      grid-auto-flow: column;
+      margin-right: calc(var(--edge, 20px) * -1);
+      padding-right: var(--edge, 20px);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .none {
+      grid-column: span 2;
+    }
   }
 </style>

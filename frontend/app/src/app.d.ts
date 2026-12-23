@@ -5,7 +5,7 @@ declare global {
     // interface Locals {}
     // interface PageData {}
     interface PageState {
-      /** Which sheet this history step was added for (#lib/shared/back-closes.svelte.ts). */
+      /** The sheets open at this history step, bottom first, joined by "/" (#lib/shared/back-closes.svelte.ts). */
       open?: string;
     }
     // interface Platform {}

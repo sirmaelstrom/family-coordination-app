@@ -158,20 +158,18 @@
 
 <div class="ch-ledger">
   {#if error}
-    <div class="ch-ledger-error" role="alert">
+    <div class="problem" role="alert">
       <span>{error}</span>
-      <button type="button" class="ch-ledger-retry" onclick={onRetry}>Retry</button>
+      <button type="button" class="b-text" onclick={onRetry}>Retry</button>
     </div>
   {:else if loading && ledger == null}
-    <div class="ch-ledger-state">Loading history…</div>
+    <p class="waiting">Loading history…</p>
   {:else if ledger != null && hasAnyRecord}
     <!-- ── Masthead ─────────────────────────────────────────────────────── -->
     <header class="ch-ledger-masthead">
-      <span class="ch-ledger-hero-num">{totalEntries}</span>
-      <span class="ch-ledger-hero-lab">
-        {totalEntries === 1 ? 'chore done' : 'chores done'}
-      </span>
-      <p class="ch-ledger-sub">
+      <b>{totalEntries}</b>
+      <p>
+        <span>{totalEntries === 1 ? 'chore done' : 'chores done'}</span>
         Completed chores from {dayLabel(ledger.windowStartLocal)} through today.
       </p>
     </header>
@@ -179,10 +177,7 @@
     <!-- ── Activity ─────────────────────────────────────────────────────── -->
     {#if weaveWeeks.length > 0}
       <section class="ch-ledger-weave-wrap" aria-label="Activity — completed chores by day">
-        <h3 class="ch-ledger-sec-h">Activity</h3>
-        <p class="ch-ledger-sec-sub">
-          One dot per completed chore; dashed boxes were missed.
-        </p>
+        <h2 class="part-head">Activity <small>One dot per completed chore; dashed boxes were missed.</small></h2>
         <div class="ch-ledger-weave">
           <div class="ch-ledger-dow" aria-hidden="true">
             {#each DOW as label, i (i)}<span>{label}</span>{/each}
@@ -217,21 +212,14 @@
     <!-- ── Missed recently ──────────────────────────────────────────────── -->
     {#if goneQuiet.length > 0}
       <section class="ch-ledger-quiet" aria-label="Missed recently">
-        <h3 class="ch-ledger-sec-h">Missed recently</h3>
-        <p class="ch-ledger-sec-sub">
-          Chores that haven't been done in a while.
-        </p>
+        <h2 class="part-head">Missed recently <small>Chores that haven't been done in a while.</small></h2>
         <ul class="ch-ledger-quiet-list">
           {#each goneQuiet as q, i (i)}
-            <li class="ch-ledger-qcard">
-              <div class="ch-ledger-qhead">
-                <span class="ch-ledger-qname">{q.choreName}</span>
-                <span class="ch-ledger-pill" class:soft={q.reason === 'slipped'}>
-                  {q.reason === 'snoozed' ? 'Snoozed' : 'Missed'}
-                </span>
-              </div>
-              <p class="ch-ledger-qmeta">
-                {q.cadenceLabel} ·
+            <li class="ch-ledger-entry">
+              <span class="ch-ledger-chore">{q.choreName}</span>
+              <span class="ch-ledger-pts">{q.reason === 'snoozed' ? 'Snoozed' : 'Missed'}</span>
+              <p class="ch-ledger-note">
+                {q.cadenceLabel},
                 {#if q.lastCompletedLocalDate}
                   last done {dayLabel(q.lastCompletedLocalDate)}
                 {:else}
@@ -247,7 +235,7 @@
     <!-- ── History (feed) ───────────────────────────────────────────────── -->
     {#if feedWeeks.length > 0}
       <section class="ch-ledger-record" aria-label="History — newest first">
-        <h3 class="ch-ledger-sec-h">History</h3>
+        <h2 class="part-head">History</h2>
         {#each feedWeeks as week (week.weekStartLocal)}
           <div class="ch-ledger-wksep">
             <span class="ch-ledger-wl">Week of {dayLabel(week.weekStartLocal)}</span>
@@ -270,12 +258,9 @@
                 </div>
               {/each}
               {#each day.ghosts as ghost, i (i)}
-                <div class="ch-ledger-ghost">
-                  <span class="ch-ledger-ghost-mark" aria-hidden="true">◌</span>
-                  <span class="ch-ledger-ghost-text">
-                    <b>{ghost.choreName}</b> —
-                    {ghost.reason === 'snoozed' ? 'Snoozed' : 'Missed'}.
-                  </span>
+                <div class="ch-ledger-entry ch-ledger-ghost">
+                  <span class="ch-ledger-chore">{ghost.choreName}</span>
+                  <span class="ch-ledger-pts">{ghost.reason === 'snoozed' ? 'Snoozed' : 'Missed'}</span>
                 </div>
               {/each}
             </div>
@@ -284,8 +269,8 @@
       </section>
     {/if}
   {:else}
-    <div class="ch-ledger-state">
-      <p class="ch-ledger-empty-head">No history yet.</p>
+    <div class="nothing">
+      <b>No history yet.</b>
       <p>Completed chores will appear here as they get done.</p>
     </div>
   {/if}
@@ -293,330 +278,168 @@
 
 <style>
   .ch-ledger {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+    display: grid;
+    gap: 28px;
   }
-
-  /* ── Masthead ───────────────────────────────────────────────────────────── */
   .ch-ledger-masthead {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 2px;
-    padding: 20px 16px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-    text-align: center;
+    gap: 16px;
   }
-  .ch-ledger-hero-num {
-    font-size: 2.75rem;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
+  .ch-ledger-masthead b {
+    font: 650 3.25rem/1 var(--dish);
+    letter-spacing: -0.03em;
   }
-  .ch-ledger-hero-lab {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--color-text-muted);
-  }
-  .ch-ledger-sub {
-    margin: 10px 0 0;
-    font-size: 0.8125rem;
-    font-style: italic;
-    color: var(--color-text-muted);
-    line-height: 1.5;
-    max-width: 34ch;
-  }
-
-  /* ── Section headers ────────────────────────────────────────────────────── */
-  .ch-ledger-sec-h {
+  .ch-ledger-masthead p {
     margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--color-text);
+    color: var(--text-soft);
+    line-height: 1.35;
   }
-  .ch-ledger-sec-sub {
-    margin: 4px 0 0;
-    font-size: 0.75rem;
-    font-style: italic;
-    color: var(--color-text-muted);
-    line-height: 1.45;
+  .ch-ledger-masthead span {
+    display: block;
+    color: var(--text);
+    font-size: 1.125rem;
+    font-weight: 600;
   }
 
-  /* ── The weave ──────────────────────────────────────────────────────────── */
-  .ch-ledger-weave-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 16px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-  }
+  /* Weeks across, weekdays down. A dot for each chore done; an outline where one was missed. */
   .ch-ledger-weave {
     display: flex;
-    gap: 4px;
-    margin-top: 12px;
-    align-items: stretch;
+    gap: 3px;
+    margin-top: 14px;
+  }
+  .ch-ledger-dow,
+  .ch-ledger-wk {
+    display: grid;
+    gap: 3px;
   }
   .ch-ledger-dow {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding-right: 2px;
+    padding-right: 6px;
   }
   .ch-ledger-dow span {
-    height: 16px;
-    line-height: 16px;
-    font-size: 0.5625rem;
-    color: var(--color-text-muted);
-    font-variant-numeric: tabular-nums;
+    height: 24px;
+    color: var(--text-soft);
+    font-size: 0.875rem;
+    line-height: 24px;
   }
   .ch-ledger-wk {
     flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
     min-width: 0;
   }
   .ch-ledger-cell {
-    height: 16px;
-    border-radius: 3px;
-    background: var(--color-surface);
     display: flex;
     flex-wrap: wrap;
     align-content: center;
     justify-content: center;
-    gap: 1.5px;
-    padding: 1px;
+    gap: 2px;
+    height: 24px;
+    background: var(--recess);
   }
   .ch-ledger-cell.empty {
-    background: var(--color-surface);
-    opacity: 0.5;
+    background: var(--paper);
   }
   .ch-ledger-cell.future {
     visibility: hidden;
   }
   .ch-ledger-cell.missed {
-    background: transparent;
+    background: none;
     border: 1px dashed var(--color-line-strong);
   }
   .ch-ledger-cell.today {
-    box-shadow: 0 0 0 1.5px var(--color-primary);
+    outline: 2px solid var(--text);
+    outline-offset: 1px;
   }
   .ch-ledger-cell i {
-    width: 3.5px;
-    height: 3.5px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background: var(--color-primary);
+    background: var(--tally);
   }
 
-  /* ── Gone quiet ─────────────────────────────────────────────────────────── */
-  .ch-ledger-quiet {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 16px;
-    background: var(--color-action-hover);
-    border: 1px dashed var(--color-line-strong);
-    border-radius: var(--radius-md);
-  }
   .ch-ledger-quiet-list {
     list-style: none;
-    margin: 12px 0 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .ch-ledger-qcard {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-bottom: 12px;
-    border-bottom: 1px dotted var(--color-line);
-  }
-  .ch-ledger-qcard:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-  }
-  .ch-ledger-qhead {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .ch-ledger-qname {
-    font-size: 0.9375rem;
-    font-weight: 500;
-    color: var(--color-text);
-  }
-  .ch-ledger-pill {
-    font-size: 0.625rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    border: 1px solid var(--color-primary);
-    color: var(--color-primary);
-    border-radius: 999px;
-    padding: 2px 8px;
-  }
-  .ch-ledger-pill.soft {
-    border-color: var(--color-line-strong);
-    color: var(--color-text-muted);
-  }
-  .ch-ledger-qmeta {
     margin: 0;
-    font-size: 0.75rem;
-    font-style: italic;
-    color: var(--color-text-muted);
-    line-height: 1.5;
-  }
-
-  /* ── The record (feed) ──────────────────────────────────────────────────── */
-  .ch-ledger-record {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
+    padding: 0;
   }
   .ch-ledger-wksep {
     display: flex;
-    justify-content: space-between;
     align-items: baseline;
+    justify-content: space-between;
     gap: 8px;
-    margin-top: 12px;
-    padding-top: 8px;
-    border-top: 2px solid var(--color-line-strong);
+    padding: 14px 0 0;
+    font-size: 1.0625rem;
+    font-weight: 650;
   }
-  .ch-ledger-wksep:first-of-type {
-    margin-top: 4px;
+  .ch-ledger-wksep:not(.part-head + *) {
+    margin-top: 14px;
+    border-top: 2px solid var(--line);
   }
-  .ch-ledger-wl {
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--color-text);
-  }
-  .ch-ledger-wc {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-    white-space: nowrap;
+  .ch-ledger-wc,
+  .ch-ledger-dl {
+    color: var(--text-soft);
+    font-size: 0.9375rem;
+    font-weight: 500;
   }
   .ch-ledger-dayh {
-    padding: 10px 0 2px;
-  }
-  .ch-ledger-dl {
-    font-size: 0.6875rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--color-text-muted);
+    padding: 12px 0 2px;
   }
   .ch-ledger-dayh.is-today .ch-ledger-dl {
-    color: var(--color-primary);
-    font-weight: 700;
+    color: var(--text);
+    font-weight: 650;
   }
   .ch-ledger-entry {
     display: flex;
-    align-items: baseline;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 6px 0;
-    padding-left: 10px;
-    border-left: 2px solid var(--color-line);
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 9px 0;
+    line-height: 1.3;
+  }
+  .ch-ledger-entry + .ch-ledger-entry {
+    border-top: 1px solid var(--line);
   }
   .ch-ledger-chore {
-    font-size: 0.9375rem;
-    color: var(--color-text);
+    min-width: 0;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
   }
-  .ch-ledger-who {
-    font-size: 0.6875rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    background: var(--color-surface);
-    color: var(--color-text-muted);
-    border-radius: 999px;
-    padding: 2px 8px;
+  .ch-ledger-who,
+  .ch-ledger-pts {
+    color: var(--text-soft);
+    font-size: 0.9375rem;
   }
   .ch-ledger-pts {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
+    margin-left: auto;
     font-variant-numeric: tabular-nums;
   }
   .ch-ledger-photo {
-    font-size: 0.75rem;
+    font-size: 0.875rem;
   }
   .ch-ledger-note {
     flex-basis: 100%;
-    margin: 4px 0 0;
-    font-size: 0.8125rem;
-    font-style: italic;
-    color: var(--color-text-muted);
-    line-height: 1.5;
+    margin: 0;
+    color: var(--text-soft);
   }
-  /* Ghost rows — visually distinct from real entries: they are absences, framed gently. */
-  .ch-ledger-ghost {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 6px 0 6px 10px;
-    margin-top: 2px;
-    border-left: 2px dashed var(--color-line-strong);
-  }
-  .ch-ledger-ghost-mark {
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-  }
-  .ch-ledger-ghost-text {
-    font-size: 0.8125rem;
-    font-style: italic;
-    color: var(--color-text-muted);
-    line-height: 1.45;
-  }
-  .ch-ledger-ghost-text b {
-    font-style: normal;
-    font-weight: 500;
-    color: var(--color-text);
+  .ch-ledger-ghost .ch-ledger-chore {
+    color: var(--text-soft);
   }
 
-  /* ── Loading / empty / error ────────────────────────────────────────────── */
-  .ch-ledger-state {
-    padding: 40px 16px;
-    text-align: center;
-    color: var(--color-text-muted);
-  }
-  .ch-ledger-empty-head {
-    font-size: 1.125rem;
-    font-weight: 500;
-    color: var(--color-text);
-    margin: 0 0 4px;
-  }
-  .ch-ledger-error {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    background: rgba(229, 57, 53, 0.08);
-    border-left: 4px solid var(--color-error);
-    border-radius: var(--radius-sm);
-    color: var(--color-error);
-    font-size: 0.875rem;
-  }
-  .ch-ledger-retry {
-    font: inherit;
-    border: none;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    padding: 4px 12px;
-    background: transparent;
-    color: var(--color-error);
-    font-weight: 500;
-  }
-  .ch-ledger-retry:hover {
-    background: rgba(229, 57, 53, 0.12);
+  @media (min-width: 960px) {
+    .ch-ledger {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+      gap: 28px 32px;
+    }
+    .ch-ledger > * {
+      grid-column: 1;
+    }
+    .ch-ledger > .ch-ledger-record {
+      grid-column: 2;
+      grid-row: 1 / span 9;
+    }
+    .ch-ledger > :is(.nothing, .problem) {
+      grid-column: 1 / -1;
+    }
   }
 </style>
