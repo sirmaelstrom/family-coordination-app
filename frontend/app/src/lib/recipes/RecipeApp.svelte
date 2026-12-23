@@ -16,6 +16,7 @@
   import { CookSession } from './lib/cook/session.svelte.ts';
   import { annotateSteps, parseSteps } from './lib/cook/steps.ts';
   import StepText from './lib/cook/StepText.svelte';
+  import { webAddress } from './lib/web-address.ts';
   import type { RecipeFullDto } from './lib/types';
 
   // One recipe as a page. It opens as the plan's own picture, still on ink, with the plan's number of people. Reading
@@ -50,14 +51,7 @@
   const steps = $derived(recipe ? annotateSteps(parseSteps(recipe.instructions), recipe.ingredients, factor) : []);
   const favorite = $derived(cookbook.favoriteIds.has(recipeId));
   let copying = $state(false);
-  const source = $derived.by(() => {
-    try {
-      const url = new URL(recipe?.sourceUrl ?? '');
-      return /^https?:$/.test(url.protocol) ? url.href : null;
-    } catch {
-      return null;
-    }
-  });
+  const source = $derived(webAddress(recipe?.sourceUrl));
 
   async function load(): Promise<void> {
     error = null;

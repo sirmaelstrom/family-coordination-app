@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { annotateSteps, parseSteps, type Run, type StepIngredient } from './steps.ts';
+import { annotateSteps, parseSteps, type Run, type Step, type StepIngredient } from './steps.ts';
 import { amountText, storedAmount } from './units.ts';
 
 let id = 0;
@@ -14,8 +14,10 @@ const read = (runs: Run[]): string =>
   runs
     .map((r) => (r.kind === 'amount' ? ` [${r.text}]` : r.kind === 'scaled' ? `{${r.text}}` : r.text))
     .join('');
+const plainly = (...steps: string[]): Step[] => steps.map((text) => ({ text, links: [] }));
 const one = (step: string, ingredients: StepIngredient[], factor = 1): string =>
-  read(annotateSteps([step], ingredients, factor)[0]);
+  read(annotateSteps(plainly(step), ingredients, factor)[0]);
+const texts = (markdown: string | null): string[] => parseSteps(markdown).map((step) => step.text);
 
 const CURRY = [
   ing(1.5, 'lb', 'Chicken thighs'),
@@ -30,18 +32,18 @@ const CURRY = [
 
 describe('parseSteps', () => {
   it('takes one step per list item and joins wrapped lines', () => {
-    expect(parseSteps('1. Boil the **pasta**.\n   Salt it.\n2. Drain.')).toEqual(['Boil the pasta. Salt it.', 'Drain.']);
+    expect(texts('1. Boil the **pasta**.\n   Salt it.\n2. Drain.')).toEqual(['Boil the pasta. Salt it.', 'Drain.']);
   });
   it('falls back to paragraphs, then to lines', () => {
-    expect(parseSteps('Boil.\n\nDrain\nwell.')).toEqual(['Boil.', 'Drain well.']);
-    expect(parseSteps('Boil.\nDrain.')).toEqual(['Boil.', 'Drain.']);
+    expect(texts('Boil.\n\nDrain\nwell.')).toEqual(['Boil.', 'Drain well.']);
+    expect(texts('Boil.\nDrain.')).toEqual(['Boil.', 'Drain.']);
   });
   it('has no steps for a recipe without instructions', () => {
-    expect(parseSteps(null)).toEqual([]);
-    expect(parseSteps('  \n')).toEqual([]);
+    expect(texts(null)).toEqual([]);
+    expect(texts('  \n')).toEqual([]);
   });
   it('leaves headings out of the steps', () => {
-    expect(parseSteps('## Sauce\n1. Whisk.\n## Pasta\n2. Boil.')).toEqual(['Whisk.', 'Boil.']);
+    expect(texts('## Sauce\n1. Whisk.\n## Pasta\n2. Boil.')).toEqual(['Whisk.', 'Boil.']);
   });
 });
 
@@ -61,12 +63,12 @@ describe('annotateSteps', () => {
     expect(one('Cook the onion.', CURRY, 2)).toBe('Cook the onion [×2].');
   });
   it('tells an amount once in the recipe', () => {
-    const runs = annotateSteps(['Rinse the rice.', 'Serve over the rice.'], CURRY, 1);
+    const runs = annotateSteps(plainly('Rinse the rice.', 'Serve over the rice.'), CURRY, 1);
     expect(runs.map(read)).toEqual(['Rinse the rice [1 ½ cups].', 'Serve over the rice.']);
   });
   it('halves "half the butter" and stays quiet on "the rest of the butter"', () => {
     const butter = [ing(4, 'tbsp', 'Butter')];
-    const runs = annotateSteps(['Fry in half the butter.', 'Add the rest of the butter.'], butter, 1);
+    const runs = annotateSteps(plainly('Fry in half the butter.', 'Add the rest of the butter.'), butter, 1);
     expect(runs.map(read)).toEqual(['Fry in half the butter [2 tbsp].', 'Add the rest of the butter.']);
   });
   it('adds nothing where the recipe already gives the amount', () => {

@@ -3,6 +3,7 @@
 
 import { amountText, isUnit, unitFor } from './units.ts';
 import { formatScaledQuantity } from '../quantity.ts';
+import { webAddress } from '../web-address.ts';
 
 export interface StepIngredient {
   ingredientId: number;
@@ -11,20 +12,40 @@ export interface StepIngredient {
   unit: string | null;
 }
 
+/** One step's words, without its markdown, and which of them the recipe made a link. */
+export interface Step {
+  text: string;
+  links: { start: number; end: number; href: string }[];
+}
+
 /** A run of a step's sentence. `amount` runs are written by the app, not by the recipe. */
-export type Run =
-  | { kind: 'text'; text: string }
-  | { kind: 'ingredient'; text: string }
-  | { kind: 'amount'; text: string }
-  | { kind: 'scaled'; text: string };
+export interface Run {
+  kind: 'text' | 'ingredient' | 'amount' | 'scaled';
+  text: string;
+  href?: string;
+}
 
 const LIST_ITEM = /^\s{0,3}(?:\d+[.)]|[-*+])\s+(.*)$/;
 const HEADING = /^#{1,6}\s+(.*)$/;
 
-function plain(markdown: string): string {
-  return markdown
+/** `<https://...>`, or `[words](address "title")`, where the address may have a pair of brackets in it. */
+const LINK = /<(https?:\/\/[^\s<>]+)>|\[([^\]]+)\]\(((?:[^()]|\([^()]*\))*)\)/gi;
+/** Where a link starts and ends, while the rest of the markdown is taken off. */
+const STARTS = '\uE000';
+const ENDS = '\uE001';
+
+function plain(markdown: string): Step {
+  const hrefs: string[] = [];
+  const marked = markdown
+    .replaceAll(STARTS, '')
+    .replaceAll(ENDS, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(LINK, (_, address: string | undefined, label: string, target: string) => {
+      const href = webAddress(address ?? target.trim().split(/\s/)[0].replace(/^<|>$/g, ''));
+      if (!href) return label;
+      hrefs.push(href);
+      return STARTS + (address ?? label) + ENDS;
+    })
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/(^|[^\w*])\*([^*\n]+)\*/g, '$1$2')
     .replace(/(^|[^\w_])_([^_\n]+)_(?!\w)/g, '$1$2')
@@ -32,10 +53,18 @@ function plain(markdown: string): string {
     .replace(/\\([\\`*_{}[\]()#+.!-])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
+  const step: Step = { text: '', links: [] };
+  let start = 0;
+  for (const part of marked.split(/([\uE000\uE001])/)) {
+    if (part === STARTS) start = step.text.length;
+    else if (part === ENDS) step.links.push({ start, end: step.text.length, href: hrefs[step.links.length] });
+    else step.text += part;
+  }
+  return step;
 }
 
 /** One entry per step: list items, or paragraphs when the recipe has no list, or lines when it is one block. */
-export function parseSteps(markdown: string | null): string[] {
+export function parseSteps(markdown: string | null): Step[] {
   const lines = (markdown ?? '').replace(/\r\n?/g, '\n').split('\n');
   if (lines.some((l) => LIST_ITEM.test(l))) {
     const steps: string[] = [];
@@ -53,12 +82,12 @@ export function parseSteps(markdown: string | null): string[] {
         steps.push(line);
       }
     }
-    return steps.map(plain).filter(Boolean);
+    return steps.map(plain).filter((step) => step.text);
   }
   const body = lines.filter((l) => !HEADING.test(l)).join('\n');
   const paragraphs = body.split(/\n\s*\n/).filter((p) => p.trim());
   const parts = paragraphs.length > 1 ? paragraphs : body.split('\n');
-  return parts.map(plain).filter(Boolean);
+  return parts.map(plain).filter((step) => step.text);
 }
 
 /** Words that describe an ingredient without naming it: on their own they match the wrong thing in a step. */
@@ -148,18 +177,45 @@ const DRAWN: Record<string, string> = { '1/2': '½', '1/4': '¼', '3/4': '¾' };
 /** The same number, with its fraction drawn as one: "2 1/4" is "2 ¼", and "1.2" stays. */
 const drawn = (number: string): string => number.replace(/\d+\/\d+$/, (f) => DRAWN[f] ?? f.replace('/', '\u2044'));
 
-/** Amounts the recipe itself wrote into the sentence ("2 1/4 cups of water") move with the scale too. */
-function scaleWritten(text: string, factor: number): Run[] {
-  if (factor === 1) return [{ kind: 'text', text: text.replace(MEASURED, (_, n: string, unit: string) => `${drawn(n)} ${unit}`) }];
-  const runs: Run[] = [];
-  let at = 0;
-  for (const m of text.matchAll(MEASURED)) {
-    if (m.index > at) runs.push({ kind: 'text', text: text.slice(at, m.index) });
-    runs.push({ kind: 'scaled', text: amountText(toNumber(m[1]), m[2], factor) });
-    at = m.index + m[0].length;
+/** Puts a step's runs together. Each says which stretch of the step it stands for, which is how a link finds it. */
+class Sentence {
+  readonly runs: Run[] = [];
+
+  constructor(
+    private readonly step: Step,
+    private readonly factor: number,
+  ) {}
+
+  add(kind: Run['kind'], text: string, start: number, end: number): void {
+    const href = this.step.links.find((l) => l.start < end && start < l.end)?.href;
+    const last = this.runs.at(-1);
+    if (kind === 'text' && last?.kind === 'text' && last.href === href) last.text += text;
+    else this.runs.push(href ? { kind, text, href } : { kind, text });
   }
-  if (at < text.length) runs.push({ kind: 'text', text: text.slice(at) });
-  return runs;
+
+  /** The recipe's words, cut where a link starts or ends. */
+  #words(from: number, to: number): void {
+    const cuts = this.step.links.flatMap((l) => [l.start, l.end]).filter((at) => at > from && at < to);
+    let start = from;
+    for (const end of [...cuts, to]) {
+      if (end > start) this.add('text', this.step.text.slice(start, end), start, end);
+      start = end;
+    }
+  }
+
+  /** The recipe's words, with any amount it wrote among them ("2 1/4 cups of water") moved with the scale. */
+  write(from: number, to: number): void {
+    let at = from;
+    for (const m of this.step.text.slice(from, to).matchAll(MEASURED)) {
+      const start = from + m.index;
+      const end = start + m[0].length;
+      this.#words(at, start);
+      if (this.factor === 1) this.add('text', `${drawn(m[1])} ${m[2]}`, start, end);
+      else this.add('scaled', amountText(toNumber(m[1]), m[2], this.factor), start, end);
+      at = end;
+    }
+    this.#words(at, to);
+  }
 }
 
 const IN_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
@@ -211,11 +267,14 @@ function countBefore(step: string, start: number, end: number, factor: number): 
  * would be wrong or already there: "the rest of the butter", "the other lime", "2 tablespoons of oil". "Half the
  * butter" gets half of it.
  */
-export function annotateSteps(steps: string[], ingredients: StepIngredient[], factor: number): Run[][] {
+export function annotateSteps(steps: Step[], ingredients: StepIngredient[], factor: number): Run[][] {
   const names = namesOf(ingredients);
   const told = new Set<number>();
-  return steps.map((step) => {
-    const tokens = [...step.matchAll(/[\p{L}’']+/gu)].map((m) => ({
+  return steps.map((written) => {
+    const step = written.text;
+    // An address is no place to find an ingredient: "example.com/chicken-thighs".
+    const sentenceOnly = step.replace(/https?:\/\/\S+/gi, (address) => ' '.repeat(address.length));
+    const tokens = [...sentenceOnly.matchAll(/[\p{L}’']+/gu)].map((m) => ({
       word: singular(m[0].toLowerCase()),
       start: m.index,
       end: m.index + m[0].length,
@@ -239,18 +298,29 @@ export function annotateSteps(steps: string[], ingredients: StepIngredient[], fa
       hits.push({ start: tokens[i].start, end: last.end, amount, count: factor === 1 ? null : count });
       i += name.phrase.length - 1;
     }
-    const runs: Run[] = [];
+    const sentence = new Sentence(written, factor);
     let at = 0;
     for (const hit of hits) {
       const upTo = hit.count?.start ?? hit.start;
-      if (upTo > at) runs.push(...scaleWritten(step.slice(at, upTo), factor));
-      if (hit.count) runs.push({ kind: 'scaled', text: hit.count.text });
+      sentence.write(at, upTo);
+      if (hit.count) sentence.add('scaled', hit.count.text, upTo, hit.start);
       const name = step.slice(hit.start, hit.end);
-      runs.push({ kind: 'ingredient', text: hit.count ? name.replace(/[\p{L}’']+$/u, hit.count.name) : name });
-      if (hit.amount) runs.push({ kind: 'amount', text: hit.amount });
+      sentence.add('ingredient', hit.count ? name.replace(/[\p{L}’']+$/u, hit.count.name) : name, hit.start, hit.end);
+      if (hit.amount) sentence.add('amount', hit.amount, hit.end, hit.end);
       at = hit.end;
     }
-    if (at < step.length) runs.push(...scaleWritten(step.slice(at), factor));
-    return runs;
+    sentence.write(at, step.length);
+    return sentence.runs;
   });
+}
+
+/** Runs next to each other in the same link, together: a label is one thing to tap, whatever is in it. */
+export function byLink(runs: Run[]): { href?: string; runs: Run[] }[] {
+  const parts: { href?: string; runs: Run[] }[] = [];
+  for (const run of runs) {
+    const last = parts.at(-1);
+    if (last && last.href === run.href) last.runs.push(run);
+    else parts.push({ href: run.href, runs: [run] });
+  }
+  return parts;
 }
