@@ -108,6 +108,21 @@ public sealed class RateLimitingAndSsrfIntegrationTests(PostgresContainerFixture
     // ── P0-4: General API rate limiting (per-user partitioned) ────────────────────────────────────
 
     [Fact]
+    public async Task Photos_HaveTheirOwnLimit_AndNeverUseUpTheApiCalls()
+    {
+        await using var tightFactory = new HardeningWebAppFactory(postgres, _web.CreateFetcher(), apiPermitLimit: 4, photoPermitLimit: 6);
+        await tightFactory.EnsureSeededAsync();
+        var client = tightFactory.CreateClientAs(ChoresWebAppFactory.UserAEmail);
+        var photo = $"/uploads/{ChoresWebAppFactory.HouseholdAId}/not-there.png";
+
+        for (var i = 0; i < 6; i++)
+            (await client.GetAsync(photo)).StatusCode.Should().Be(HttpStatusCode.NotFound, "photo {0} is within the photo limit", i + 1);
+
+        (await client.GetAsync(photo)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests, "photos are still limited");
+        (await client.GetAsync("/api/me")).StatusCode.Should().Be(HttpStatusCode.OK, "photos must not block the rest of the app");
+    }
+
+    [Fact]
     public async Task ApiEndpoints_ExceedingRateLimit_Returns429PerUserWithoutBlockingOtherUsers()
     {
         await using var tightFactory = new HardeningWebAppFactory(postgres, _web.CreateFetcher(), apiPermitLimit: 4);
@@ -259,7 +274,8 @@ public sealed class RateLimitingAndSsrfIntegrationTests(PostgresContainerFixture
         PostgresContainerFixture postgres,
         SafeRecipeFetcher fetcher,
         int? apiPermitLimit = null,
-        int? authPermitLimit = null) : ChoresWebAppFactory(postgres)
+        int? authPermitLimit = null,
+        int? photoPermitLimit = null) : ChoresWebAppFactory(postgres)
     {
         public const string RemoteIpHeader = "X-Test-Remote-Ip";
 
@@ -269,6 +285,8 @@ public sealed class RateLimitingAndSsrfIntegrationTests(PostgresContainerFixture
 
             if (apiPermitLimit is { } apiLimit)
                 builder.UseSetting("RateLimiting:ApiPerMinute", apiLimit.ToString());
+            if (photoPermitLimit is { } photoLimit)
+                builder.UseSetting("RateLimiting:PhotoPerMinute", photoLimit.ToString());
             if (authPermitLimit is { } authLimit)
                 builder.UseSetting("RateLimiting:AuthPerMinute", authLimit.ToString());
 

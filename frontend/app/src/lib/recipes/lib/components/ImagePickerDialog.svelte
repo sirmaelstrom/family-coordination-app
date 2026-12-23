@@ -87,7 +87,7 @@
               onclick={() => toggle(image)}
               aria-pressed={selected === image}
             >
-              <img src={image} alt="Recipe option" />
+              <img src={image} alt="Recipe option" loading="lazy" decoding="async" />
               {#if selected === image}
                 <span class="rc-picker-check" aria-hidden="true">✓</span>
               {/if}
