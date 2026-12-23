@@ -17,9 +17,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// including handlers that return a bodiless result. The controls are as load-bearing as the cases — a backfill
 /// that also touched successful or already-bodied responses would be a worse bug than the one being fixed.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ApiErrorBodyTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ApiErrorBodyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

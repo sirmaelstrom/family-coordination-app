@@ -29,9 +29,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// model, including the <c>xmin</c> rowversion mapping) — fast and isolated from the MigrateAsync-based HTTP
 /// harness sharing the container; the concurrency behavior under test is identical.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreServiceConcurrencyTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreServiceConcurrencyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int HouseholdId = 1;
     private const int Alice = 1;

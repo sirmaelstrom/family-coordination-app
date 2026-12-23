@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <para>Reuses <see cref="DevAuthTestingWebAppFactory"/> for its plain non-Development host (env "Testing" +
 /// a connection string); this test deliberately does NOT call its <c>MigrateAndSeedAsync</c>.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class StartupMigrationTests(PostgresContainerFixture postgres)
+public sealed class StartupMigrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     [Fact]
     public async Task HostStartup_AppliesMigrations_BeforeAnyRequestIsServed()

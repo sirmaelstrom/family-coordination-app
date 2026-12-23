@@ -7,9 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace FamilyCoordinationApp.Tests.Integration;
 
 /// <summary>A chore for all seven days must save. Real Postgres: the in-memory provider ignores column lengths.</summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class EveryWeekdayTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class EveryWeekdayTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const string AllSeven = "sunday, monday, tuesday, wednesday, thursday, friday, saturday";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

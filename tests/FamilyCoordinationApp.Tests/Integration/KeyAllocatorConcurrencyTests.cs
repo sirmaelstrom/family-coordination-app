@@ -19,9 +19,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// next id. Negative control: with the retry cut to one attempt the forced tests fail with the 23505 (receipted on the
 /// PR).
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class KeyAllocatorConcurrencyTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class KeyAllocatorConcurrencyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int HouseholdA = 1;
     private const int HouseholdB = 2;

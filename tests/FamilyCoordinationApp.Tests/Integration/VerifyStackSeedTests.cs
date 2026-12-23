@@ -15,9 +15,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// is red with Postgres 42703; with the user insert disabled the user count is red (0); with a <c>container_name</c>
 /// added to the app service the compose test is red.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class VerifyStackSeedTests(PostgresContainerFixture postgres)
+public sealed class VerifyStackSeedTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     private static readonly string RepoRoot = Path.GetFullPath(Path.Combine(TenantScopeArchitectureTests.AppSourceRoot(), "..", ".."));
     private static string SeedSql => File.ReadAllText(Path.Combine(RepoRoot, "docker", "verify", "seed.sql"));

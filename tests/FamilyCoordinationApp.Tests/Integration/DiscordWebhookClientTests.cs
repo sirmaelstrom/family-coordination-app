@@ -9,9 +9,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// handler chain, so removing the registration's ConfigurePrimaryHttpMessageHandler turns this red (council round 1:
 /// the sender tests replace the factory and could not see it).
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class DiscordWebhookClientTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class DiscordWebhookClientTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

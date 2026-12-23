@@ -13,9 +13,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// DELETE surfaces as a 500. The InMemory unit suite cannot observe this (no FK enforcement); only real
 /// Postgres does, which is exactly the blindspot the council flagged.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreRoomDeleteTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreRoomDeleteTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

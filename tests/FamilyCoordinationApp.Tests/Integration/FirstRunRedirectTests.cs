@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// leave first-run setup; latch at boot and the redirect never fires. This walks the transition: no household →
 /// every non-skipped path 302s to <c>/setup</c>; create one → the same path stops redirecting, without a restart.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class FirstRunRedirectTests(PostgresContainerFixture postgres)
+public sealed class FirstRunRedirectTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     [Fact]
     public async Task WithNoHousehold_EverythingRedirectsToSetup_AndStopsOnceOneExists()

@@ -25,9 +25,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// the tenancy soak blind spot named at <c>ApplicationDbContext.Writes.cs</c>) answered a silent 404. It must answer
 /// 500: it is a server fault, not a not-found.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ApiExceptionMappingTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ApiExceptionMappingTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int B = ChoresWebAppFactory.HouseholdBId;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

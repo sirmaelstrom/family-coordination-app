@@ -20,9 +20,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// still succeeds, and a disabled member can still be removed from a roster or credited on a completion.</item>
 /// </list>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class HouseholdMembershipEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class HouseholdMembershipEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

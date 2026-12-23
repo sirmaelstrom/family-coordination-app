@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// 2026-06-07: a floor of that date (or earlier) must 400; a future date must succeed. Mirrors
 /// <see cref="ChoreSnoozeEndpointTests"/>'s harness (real Postgres, real endpoint pipeline).
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreFloorValidationEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreFloorValidationEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

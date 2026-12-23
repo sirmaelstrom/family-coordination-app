@@ -15,9 +15,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// would let a stale-token write silently win). Mirrors <see cref="ChoreServiceConcurrencyTests"/>'s
 /// EnsureCreated-on-its-own-database harness exactly.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreServiceSnoozeTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreServiceSnoozeTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int HouseholdId = 1;
     private const int Alice = 1;

@@ -11,9 +11,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// sends one over-long value through the real pipeline and requires a 400 whose JSON body carries a non-empty
 /// <c>message</c> — the field the SPA's <c>messageFrom</c> shows; without it the user sees the raw body text.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class InputValidationEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class InputValidationEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

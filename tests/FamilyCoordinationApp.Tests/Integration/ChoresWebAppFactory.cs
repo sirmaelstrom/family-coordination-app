@@ -132,6 +132,9 @@ public class ChoresWebAppFactory(PostgresContainerFixture postgres) : WebApplica
     /// <summary>Map the agent endpoint (<c>Mcp:Enabled</c>, quest 8bfa42cf). Off by default, as in production.</summary>
     public bool McpEnabled { get; init; }
 
+    /// <summary>The host's web root, for tests that write uploads (<see cref="UploadFiles"/>). Null keeps the app's own.</summary>
+    public string? WebRoot { get; init; }
+
     /// <summary>
     /// The agents' outbound fetch, when a test routes it to a local fake site (<see cref="FakeWebServer"/>) through
     /// the fetcher's connect seam. Null keeps the real one. The URL checks run either way.
@@ -149,6 +152,7 @@ public class ChoresWebAppFactory(PostgresContainerFixture postgres) : WebApplica
         builder.UseEnvironment("Testing");
         builder.UseSetting("Mcp:Enabled", McpEnabled ? "true" : "false");
         TestHostTenancy.Apply(builder);
+        if (WebRoot is not null) builder.UseWebRoot(WebRoot);
 
         if (TenantContextDecorator is { } decorate)
         {
@@ -187,6 +191,8 @@ public class ChoresWebAppFactory(PostgresContainerFixture postgres) : WebApplica
             })
             .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthScheme, _ => { });
 
+            services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, StopRateLimiterTimers>();
+
             // Bind the capturing fake in place of the real Discord sender so NO real network call ever occurs
             // (WP-08 failure criterion). Last-registration-wins over Program.cs's
             // AddScoped<IDigestSender, DiscordWebhookDigestSender>() — registering the singleton instance also
@@ -221,7 +227,7 @@ public class ChoresWebAppFactory(PostgresContainerFixture postgres) : WebApplica
 
             // Provision this factory's own database on the shared container BEFORE the host is built (the
             // Services access below triggers ConfigureWebHost, which reads _connectionString).
-            _connectionString ??= await postgres.CreateDatabaseConnectionStringAsync();
+            _connectionString ??= await postgres.CreateMigratedDatabaseConnectionStringAsync();
 
             var dbFactory = Services.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
             await using var context = await dbFactory.CreateDbContextAsync();

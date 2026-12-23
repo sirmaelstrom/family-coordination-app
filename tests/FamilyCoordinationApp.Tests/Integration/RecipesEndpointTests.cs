@@ -22,9 +22,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// what enforces the token — InMemory has no xmin). Tests use DISTINCT recipe names + scoped searches so the
 /// class's shared database can't let them interfere; all 403 assertions use a never-connected household id.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class RecipesEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class RecipesEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

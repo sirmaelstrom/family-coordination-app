@@ -28,9 +28,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <item><b>The anonymous surface.</b> The routes that must stay public still answer as they did before the gate.</item>
 /// </list>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class CentralAuthorizationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class CentralAuthorizationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

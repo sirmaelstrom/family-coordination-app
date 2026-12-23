@@ -16,9 +16,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// recipe import, and general API endpoints, plus safe ForwardedHeaders trust boundaries) and P0-5
 /// (browser recipe import blocking redirects to internal/CGNAT/ULA targets without echoing exception text).
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class RateLimitingAndSsrfIntegrationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class RateLimitingAndSsrfIntegrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

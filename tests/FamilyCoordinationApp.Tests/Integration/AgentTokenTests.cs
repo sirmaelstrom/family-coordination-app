@@ -21,9 +21,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// the cookie/bearer separation in both directions, read/write scope separation and the caller tenant the token
 /// resolves to.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class AgentTokenTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class AgentTokenTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly ConcurrentQueue<RecordingTenantContext> _tenants = new();
@@ -375,9 +374,8 @@ public sealed class AgentTokenTests(PostgresContainerFixture postgres) : IAsyncL
 }
 
 /// <summary>The agent endpoint is not mapped unless <c>Mcp:Enabled</c> is set: off, a valid token gets a 404.</summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class AgentEndpointDisabledTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class AgentEndpointDisabledTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

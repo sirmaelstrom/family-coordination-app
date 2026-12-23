@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// clock is frozen at <see cref="ChoresWebAppFactory.FixedNowUtc"/> (local Sunday 2026-06-07 in
 /// America/Chicago), so "today" is 2026-06-07 and <c>{days:3}</c> resolves to 2026-06-10.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreSnoozeEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreSnoozeEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

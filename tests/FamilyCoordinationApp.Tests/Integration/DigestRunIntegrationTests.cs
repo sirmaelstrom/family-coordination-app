@@ -18,9 +18,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// deterministic, never wall-clock-flaky.
 /// </para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class DigestRunIntegrationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class DigestRunIntegrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -283,9 +282,8 @@ public sealed class DigestRunIntegrationTests(PostgresContainerFixture postgres)
 /// even when a syntactically valid-looking token header is presented. Uses a dedicated factory subclass that
 /// clears the token. (Separate class so it can carry its own host variant under the shared container.)
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class DigestRunUnconfiguredTokenTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class DigestRunUnconfiguredTokenTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly UnconfiguredDigestWebAppFactory _factory = new(postgres);
 

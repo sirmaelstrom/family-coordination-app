@@ -13,9 +13,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// the API itself (house pattern — see RecipesEndpointTests); tests share one database, so every
 /// assertion is containment-shaped, never a count of all lists.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ShoppingListEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ShoppingListEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -23,9 +23,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <item>the answer is lost after a successful save: the retry writes nothing and succeeds.</item>
 /// </list>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class RecipeRestoreFaultTests(PostgresContainerFixture postgres)
+public sealed class RecipeRestoreFaultTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     private sealed class InjectedFaultException() : Exception("injected fault");
 

@@ -9,9 +9,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// The app, not the host's proxy, sends the browser security policy: a Content-Security-Policy on every kind of
 /// response (SPA shell, Razor page, /api error, health, static asset) and HSTS for one year on HTTPS.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class SecurityHeadersTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class SecurityHeadersTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

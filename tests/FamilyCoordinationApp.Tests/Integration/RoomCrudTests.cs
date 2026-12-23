@@ -17,9 +17,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// is last-write-wins; there is no 409 path here, unlike chores). The seed adds no rooms, so created rooms
 /// start at id 1.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class RoomCrudTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class RoomCrudTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

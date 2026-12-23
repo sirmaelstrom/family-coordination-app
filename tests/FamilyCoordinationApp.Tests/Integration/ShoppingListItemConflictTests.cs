@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <para>Negative control: on the base tree (merge-retry) the interleaved write is merged and the save succeeds, so
 /// <c>A_write_landing_between_load_and_save_is_a_conflict_and_changes_nothing</c> is red there.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ShoppingListItemConflictTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ShoppingListItemConflictTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int HouseholdId = 1;
     private const int ListId = 1;

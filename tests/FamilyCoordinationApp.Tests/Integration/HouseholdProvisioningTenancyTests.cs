@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <para>Negative control: close the <c>RunAs(household.Id)</c> right after the commit, and the seed helper's reads
 /// throw <c>TenantNotSetException</c> into the catch, so no rooms or chores appear.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class HouseholdProvisioningTenancyTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class HouseholdProvisioningTenancyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

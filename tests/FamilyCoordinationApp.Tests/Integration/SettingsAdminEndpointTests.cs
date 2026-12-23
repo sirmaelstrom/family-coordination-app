@@ -23,9 +23,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// are server-derived attribution (a body-supplied householdId/userId is ignored) and a non-empty body on every 4xx
 /// so callers receive specific detail instead of the generic /api backfill.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class SettingsAdminEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class SettingsAdminEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

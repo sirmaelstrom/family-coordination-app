@@ -19,9 +19,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// disconnect removes it both sides and is idempotent; the 401 gate; and the M1 invariant that a third household
 /// cannot sever a pairing it isn't part of (review R-B2).
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class SettingsConnectionsEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class SettingsConnectionsEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

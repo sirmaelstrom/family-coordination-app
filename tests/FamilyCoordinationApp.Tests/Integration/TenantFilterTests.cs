@@ -19,9 +19,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// cases see both households (WP-05, which removed the <c>EnforceFilter</c> kill switch WP-02's control used); the
 /// household getter returning 0 turns the Unset throw into an empty result.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class TenantFilterTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class TenantFilterTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int A = ChoresWebAppFactory.HouseholdAId, B = ChoresWebAppFactory.HouseholdBId;
     private readonly ChoresWebAppFactory _factory = new(postgres);

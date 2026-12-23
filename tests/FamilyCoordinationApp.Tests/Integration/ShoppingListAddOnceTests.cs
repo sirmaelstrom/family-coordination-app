@@ -9,9 +9,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// A phone whose add was saved but whose answer was lost sends the same add again. With the dialog's request id the
 /// server recognises it; without one (an old open tab) every request still adds a row.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ShoppingListAddOnceTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ShoppingListAddOnceTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -10,9 +10,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// weeks (Fri 2027-03-05 in week of Mon 2027-03-01; Mon 2027-03-08 in the next week), each with a distinct and a
 /// shared ingredient, pin that a Friday→Monday range cannot silently drop the second week's meals.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ShoppingListCrossWeekTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ShoppingListCrossWeekTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

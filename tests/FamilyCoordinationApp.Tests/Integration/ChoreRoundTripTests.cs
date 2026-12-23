@@ -12,9 +12,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <b>404</b>. Complements <see cref="ChoreConcurrencyTests"/> (the 409 centerpiece) by proving the rest of
 /// the status mapping is wired correctly against a real engine.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreRoundTripTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreRoundTripTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

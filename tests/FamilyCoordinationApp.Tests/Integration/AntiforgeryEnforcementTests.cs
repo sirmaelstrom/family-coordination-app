@@ -18,9 +18,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// proving the hardening did not break the real sign-in flow.</item>
 /// </list>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class AntiforgeryEnforcementTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class AntiforgeryEnforcementTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

@@ -15,9 +15,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <para>Negative control: without <c>SeedDevelopmentDataAsync</c>'s <c>RunAs(household.Id)</c>, the <c>Users</c>
 /// lookup throws <see cref="TenantNotSetException"/>.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class DevSeedTenancyTests(PostgresContainerFixture postgres)
+public sealed class DevSeedTenancyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     [Fact]
     public async Task SeedDevelopmentData_out_of_request_with_Throw_seeds_the_first_household()

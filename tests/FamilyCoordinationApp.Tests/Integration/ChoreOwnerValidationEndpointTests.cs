@@ -15,9 +15,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <c>HouseholdId</c> only, not user references. Household A's caller naming household B's user as the owner must
 /// get a 400 with a body and change nothing; a same-household owner still succeeds.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreOwnerValidationEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreOwnerValidationEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -15,9 +15,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// Negative control: close the <c>RunAs</c> right after the users save, and the chore seed's read throws
 /// <c>TenantNotSetException</c>.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class FirstRunSetupTenancyTests(PostgresContainerFixture postgres)
+public sealed class FirstRunSetupTenancyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     [Fact]
     public async Task CreateHousehold_in_request_on_an_unseeded_database_seeds_everything_for_the_new_household()

@@ -18,9 +18,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// some of its items (shopping generation), an empty meal plan (add meal). Each test injects a fault partway
 /// through on real Postgres and asserts nothing of the command survived.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class AtomicMultiWriteCommandTests(PostgresContainerFixture postgres)
+public sealed class AtomicMultiWriteCommandTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     /// <summary>Throws from SaveChanges when the change set holds an added entity matching the predicate.</summary>
     private sealed class FaultOnAddedInterceptor(Func<EntityEntry, bool> matches) : SaveChangesInterceptor

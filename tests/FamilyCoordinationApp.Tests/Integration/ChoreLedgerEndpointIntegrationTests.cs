@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <para>Aggregation runs against the factory's FIXED clock (local Sun 2026-06-07), whose Mon–Sun week the
 /// seeded mid-week completions fall in — so the feed is deterministic.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreLedgerEndpointIntegrationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreLedgerEndpointIntegrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

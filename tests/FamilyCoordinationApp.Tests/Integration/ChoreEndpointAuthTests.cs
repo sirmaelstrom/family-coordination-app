@@ -16,9 +16,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// never client-supplied; a cross-household id is 404, not a data leak). Also asserts the WP-01 additive
 /// migration applies cleanly on real Postgres (the schema booted, was migrated, and serves the board).
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreEndpointAuthTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreEndpointAuthTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

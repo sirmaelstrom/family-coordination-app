@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// per-member capability fca#154 introduced, with <c>Feed = Chores</c>. The clock is the factory's fixed instant:
 /// local (America/Chicago) Sunday 2026-06-07.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoresCalendarFeedTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoresCalendarFeedTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

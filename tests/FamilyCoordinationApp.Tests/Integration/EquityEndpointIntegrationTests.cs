@@ -17,9 +17,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <para>Aggregation is evaluated against the factory's FIXED clock, at whose Mon–Sun week the seeded
 /// mid-week completions fall — so the totals are deterministic.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class EquityEndpointIntegrationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class EquityEndpointIntegrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

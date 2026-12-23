@@ -3,9 +3,8 @@ using FluentAssertions;
 
 namespace FamilyCoordinationApp.Tests.Integration;
 
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class UnseededCalendarFeedEndpointTests(PostgresContainerFixture postgres)
+public sealed class UnseededCalendarFeedEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     [Fact]
     public async Task FeedPath_SkipsSetupRedirect_WhenNoHouseholdExists()

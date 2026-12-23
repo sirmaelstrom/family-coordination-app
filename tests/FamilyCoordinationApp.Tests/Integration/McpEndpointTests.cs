@@ -6,7 +6,6 @@ using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Endpoints.Mcp;
 using FamilyCoordinationApp.Services.AgentAccess;
 using FluentAssertions;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
@@ -20,21 +19,20 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// refused writes whatever its arguments), revocation between calls of one connected client, two households in
 /// parallel, argument checking and the tool-error shape.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class McpEndpointTests : IAsyncLifetime
+public sealed class McpEndpointTests : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     // The outbound fetch goes to a local fake site; its URL checks still run (see FakeWebServer).
     private readonly FakeWebServer _web = new();
     private readonly SafeRecipeFetcher _fetcher;
     private readonly ChoresWebAppFactory _factory;
-    private UploadFiles _uploads = null!;
+    private readonly UploadFiles _uploads = new();
 
     public McpEndpointTests(PostgresContainerFixture postgres)
     {
         _fetcher = _web.CreateFetcher();
-        _factory = new(postgres) { McpEnabled = true, Fetcher = _fetcher };
+        _factory = new(postgres) { McpEnabled = true, Fetcher = _fetcher, WebRoot = _uploads.WebRoot };
     }
 
     private const string Monday = "2026-11-09";
@@ -45,15 +43,14 @@ public sealed class McpEndpointTests : IAsyncLifetime
     {
         await _factory.EnsureSeededAsync();
         AgentToolGate.ResetLimits();
-        _uploads = new UploadFiles(_factory.Services.GetRequiredService<IWebHostEnvironment>().WebRootPath);
     }
 
     public async Task DisposeAsync()
     {
-        _uploads.DeleteNew();
         await _factory.DisposeAsync();
         await _web.DisposeAsync();
         _fetcher.Dispose();
+        _uploads.Dispose();
     }
 
     private async Task<Minted> MintAsync(string email, string access)
@@ -454,7 +451,7 @@ public sealed class McpEndpointTests : IAsyncLifetime
             served.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
             (await served.Content.ReadAsByteArrayAsync()).Should().Equal(bytes);
         }
-        _uploads.New().Should().BeEquivalentTo([imagePath, setPath]);
+        _uploads.All().Should().BeEquivalentTo([imagePath, setPath]);
         _web.Requests.Should().HaveCount(2, "the conflict was refused before fetching and the replay never fetched");
     }
 
@@ -493,7 +490,7 @@ public sealed class McpEndpointTests : IAsyncLifetime
         (await after.Recipes.CountAsync()).Should().Be(recipes);
         (await after.AgentOperations.CountAsync()).Should().Be(operations);
         (await after.Recipes.Where(r => r.RecipeId == recipeId && r.HouseholdId == ChoresWebAppFactory.HouseholdAId).Select(r => r.ImagePath).SingleAsync()).Should().BeNull();
-        _uploads.New().Should().BeEmpty();
+        _uploads.All().Should().BeEmpty();
         _web.Requests.Should().NotContain("/pie.png", "the private address was never connected to");
     }
 
@@ -520,7 +517,7 @@ public sealed class McpEndpointTests : IAsyncLifetime
         await using var db = Raw();
         (await db.Recipes.Where(r => r.RecipeId == recipeId && r.HouseholdId == ChoresWebAppFactory.HouseholdAId).Select(r => r.ImagePath).SingleAsync()).Should().BeNull();
         (await db.AgentOperations.CountAsync(o => o.Tool == "set_recipe_image")).Should().Be(0);
-        _uploads.New().Should().BeEmpty();
+        _uploads.All().Should().BeEmpty();
         _web.Requests.Should().HaveCount(1, "the dry run fetched once; the read token was refused before any fetch");
     }
 
@@ -569,7 +566,7 @@ public sealed class McpEndpointTests : IAsyncLifetime
         await using var db = Raw();
         (await db.Recipes.CountAsync()).Should().Be(recipesBefore + 1, "only the recipe without an image was saved; the refused create saved nothing");
         (await db.AgentOperations.CountAsync(o => o.RequestId == "fetch-budget-over" || o.RequestId == "fetch-budget-set1")).Should().Be(0);
-        _uploads.New().Should().BeEmpty();
+        _uploads.All().Should().BeEmpty();
     }
 
     [Fact]

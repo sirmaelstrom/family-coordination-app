@@ -21,9 +21,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// be committed under <c>wwwroot/uploads/</c> — a file present there at publish time becomes an anonymous
 /// literal <c>MapStaticAssets</c> endpoint that outranks the gated route.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class UploadsGateIntegrationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class UploadsGateIntegrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private readonly List<string> _writtenFiles = [];

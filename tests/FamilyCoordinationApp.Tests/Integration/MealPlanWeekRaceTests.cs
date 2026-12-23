@@ -19,9 +19,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// index even when the model has it. Negative control: on the base tree (no index) it is red with 2 plans for the week
 /// (receipted in PR #138).</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class MealPlanWeekRaceTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class MealPlanWeekRaceTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int HouseholdId = 1;
     private static readonly DateOnly Week = new(2026, 10, 12); // a Monday
