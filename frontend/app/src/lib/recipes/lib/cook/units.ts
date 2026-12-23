@@ -57,13 +57,15 @@ function isCounted(unit: string | null): boolean {
 }
 
 /**
- * `formatScaledQuantity`, with its leftover decimals written as the nearest eighth ("1 1/8", not "1.13"), or the
- * nearest quarter of something counted.
+ * `formatScaledQuantity`, with its leftover decimals written as the nearest eighth ("1 1/8", not "1.13"). Something
+ * counted goes to the nearest quarter, and a metric amount stays in decimals.
  */
 function numberText(quantity: number, unit: string | null): string {
+  if (isMetric(unit)) return String(Math.round(quantity * 100) / 100);
   const counted = isCounted(unit);
   const text = formatScaledQuantity(quantity);
-  if (!text.includes('.') || isMetric(unit) || quantity < (counted ? 0.2 : 0.1)) return text;
+  const leftover = counted ? /\.|\u2044[68]$/ : /\./;
+  if (!leftover.test(text) || quantity < (counted ? 0.2 : 0.1)) return text;
   const eighths = counted ? Math.max(2, Math.round(quantity * 4) * 2) : Math.round(quantity * 8);
   const whole = Math.floor(eighths / 8);
   return [whole || '', EIGHTHS[eighths % 8]].filter(Boolean).join(' ');

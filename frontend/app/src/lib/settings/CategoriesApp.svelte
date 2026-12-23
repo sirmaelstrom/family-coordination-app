@@ -158,13 +158,13 @@
         </ul>
       </section>
     {/if}
-
-    <!-- The other deleted list. On a phone, Settings opens this page, so this is the way to it. -->
-    <p class="hint">
-      Deleted a recipe? Restore it from <a class="text-link" href={resolve('/settings/deleted-recipes')}>Deleted Recipes</a>.
-    </p>
   </div>
 {/if}
+
+<!-- The other deleted list. On a phone, Settings opens this page, so this is the way to it. -->
+<p class="hint also">
+  Deleted a recipe? Restore it from <a class="text-link" href={resolve('/settings/deleted-recipes')}>Deleted Recipes</a>.
+</p>
 
 <CategoryEditDialog open={editing != null} category={editing} onCancel={() => (editing = null)} onSave={saveEdit} />
 <ConfirmDialog
@@ -178,6 +178,9 @@
 />
 
 <style>
+  .also {
+    margin-top: 34px;
+  }
   .new {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 64px;

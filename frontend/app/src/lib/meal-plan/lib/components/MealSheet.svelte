@@ -68,7 +68,7 @@
   </span>
   <span class="name">
     {dishName(dish)}
-    {#if uneven && dish.recipe?.servings}<i>For {planner.people(slot, dish.entryId)}</i>{/if}
+    {#if uneven && planner.people(slot, dish.entryId)}<i>For {planner.people(slot, dish.entryId)}</i>{/if}
     {#if dish.notes}<i>{dish.notes}</i>{/if}
   </span>
 {/snippet}
@@ -108,7 +108,7 @@
   {#if people != null}
     <div class="line">
       <h3>Cooking for {people}</h3>
-      {#if own}<span>Serves {own}</span>{/if}
+      {#if own}<span>Serves {own}</span>{:else}<button type="button" class="b-text" onclick={() => planner.setPeople(slot, null, only)}>Reset</button>{/if}
     </div>
     <People value={people} onPick={(n) => planner.setPeople(slot, n, only)} />
   {/if}
@@ -152,7 +152,8 @@
   button.dish {
     cursor: pointer;
   }
-  li .b-text {
+  li .b-text,
+  .line .b-text {
     margin-right: -10px;
     color: var(--text-soft);
     font-weight: 500;

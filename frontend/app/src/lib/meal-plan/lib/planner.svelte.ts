@@ -47,8 +47,8 @@ class Planner {
   /** A list is being made from the plan. */
   listing = $state(false);
 
-  /** The number asked for, by dish, until the plan has it. */
-  #asked = new SvelteMap<string, number>();
+  /** The number asked for, by dish, until the plan has it; null is as the recipe is written. */
+  #asked = new SvelteMap<string, number | null>();
   /** The dishes whose number is being written, each with a way to have it written now. */
   #writing = new Map<string, { done: Promise<void>; hurry: () => void }>();
   /** Dishes shown while they are being saved, by the id they are shown under. */
@@ -71,7 +71,9 @@ class Planner {
   /** The number being set, else the plan's: the meal's, or one dish's. */
   people(slot: Slot, only: number | null = null): number | null {
     const main = mainDish(this.#dishes(slot, only));
-    return main && (this.#asked.get(dishKey(main)) ?? cookingFor(main));
+    if (!main) return null;
+    const asked = this.#asked.get(dishKey(main));
+    return cookingFor(asked === undefined ? main : { ...main, servings: asked });
   }
 
   /** The id a dish goes by now: one just added gets its own when it is saved. */
@@ -262,11 +264,15 @@ class Planner {
     return this.#track(store.removeEntry(entry.mealPlanId, entry.entryId, this.#versionNow(entry)));
   }
 
-  /** Put a removed dish back as it was. The API has no undelete, so this adds it again and sets its number. */
+  /**
+   * Put a removed dish back as it was. The API has no undelete, so this adds it again and sets its number. Like any
+   * dish still being saved, it takes no number until it has its id.
+   */
   async #restore(entry: MealPlanEntryDto): Promise<void> {
+    const recipe = entry.recipe ? { ...entry.recipe, servings: null } : undefined;
     const back = await this.#create(
       { date: entry.date, meal: entry.mealType },
-      { recipeId: entry.recipe?.recipeId, recipe: entry.recipe ?? undefined, customMealName: entry.customMealName ?? undefined, notes: entry.notes },
+      { recipeId: entry.recipe?.recipeId, recipe, customMealName: entry.customMealName ?? undefined, notes: entry.notes },
     ).saved;
     if (back && entry.servings != null) {
       await this.#write(back, (version) => store.setEntryServings(back.mealPlanId, back.entryId, entry.servings, version));
@@ -317,10 +323,10 @@ class Planner {
   }
 
   /**
-   * Cook a meal, or one dish of it, for `n`: every dish that has a yield to scale from. The recipe's own number means
-   * as the recipe is written, so it takes the plan's number off.
+   * Cook a meal, or one dish of it, for `n`: every dish that has a number to set. The recipe's own number, or null,
+   * means as the recipe is written, so it takes the plan's number off.
    */
-  async setPeople(slot: Slot, n: number, only: number | null = null): Promise<void> {
+  async setPeople(slot: Slot, n: number | null, only: number | null = null): Promise<void> {
     const dishes = this.#dishes(slot, only);
     for (const e of dishes) this.#asked.set(dishKey(e), n);
     await Promise.all(dishes.map((e) => this.#writing.get(dishKey(e))?.done ?? this.#writeNumber(e)));
@@ -337,7 +343,7 @@ class Planner {
     const write = async (): Promise<void> => {
       await wait;
       let entry: MealPlanEntryDto | null = dish;
-      let sent: number | undefined;
+      let sent: number | null | undefined;
       while (entry && this.#asked.get(key) !== sent) {
         const e: MealPlanEntryDto = entry;
         sent = this.#asked.get(key)!;

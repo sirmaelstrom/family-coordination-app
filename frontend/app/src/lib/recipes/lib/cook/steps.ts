@@ -144,17 +144,18 @@ function toNumber(text: string): number {
     }, 0);
 }
 
+const DRAWN: Record<string, string> = { '1/2': '½', '1/4': '¼', '3/4': '¾' };
+/** The same number, with its fraction drawn as one: "2 1/4" is "2 ¼", and "1.2" stays. */
+const drawn = (number: string): string => number.replace(/\d+\/\d+$/, (f) => DRAWN[f] ?? f.replace('/', '\u2044'));
+
 /** Amounts the recipe itself wrote into the sentence ("2 1/4 cups of water") move with the scale too. */
 function scaleWritten(text: string, factor: number): Run[] {
-  if (factor === 1) {
-    return [{ kind: 'text', text: text.replace(MEASURED, (_, n: string, unit: string) => `${formatScaledQuantity(toNumber(n))} ${unit}`) }];
-  }
+  if (factor === 1) return [{ kind: 'text', text: text.replace(MEASURED, (_, n: string, unit: string) => `${drawn(n)} ${unit}`) }];
   const runs: Run[] = [];
   let at = 0;
   for (const m of text.matchAll(MEASURED)) {
     if (m.index > at) runs.push({ kind: 'text', text: text.slice(at, m.index) });
-    const quantity = toNumber(m[1]) * factor;
-    runs.push({ kind: 'scaled', text: `${formatScaledQuantity(quantity)} ${unitFor(quantity, m[2])}` });
+    runs.push({ kind: 'scaled', text: amountText(toNumber(m[1]), m[2], factor) });
     at = m.index + m[0].length;
   }
   if (at < text.length) runs.push({ kind: 'text', text: text.slice(at) });

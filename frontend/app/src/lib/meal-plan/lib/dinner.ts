@@ -25,9 +25,12 @@ export function dishesOf<T extends MealPlanEntryDto>(entries: T[]): T[] {
 /** How many a dish is cooked for: the plan's number, else the recipe's own. */
 export const cookingFor = (e: MealPlanEntryDto): number | null => e.servings ?? e.recipe?.servings ?? null;
 
-/** Dishes whose amounts can follow a head count: a recipe with no yield has nothing to scale from. */
+/**
+ * Dishes that say how many they are for. A recipe with no yield has nothing to scale from, so it says so only when the
+ * plan already has a number for it: that one has to be seen to be taken off.
+ */
 export const scalable = <T extends MealPlanEntryDto>(entries: T[]): T[] =>
-  entries.filter((e) => e.recipe?.servings != null && e.recipe.servings > 0);
+  entries.filter((e) => e.recipe != null && (e.servings != null || (e.recipe.servings ?? 0) > 0));
 
 export const MEAL_NAME: Record<MealType, string> = {
   breakfast: 'breakfast',

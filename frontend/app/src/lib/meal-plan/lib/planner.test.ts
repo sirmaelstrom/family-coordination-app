@@ -230,6 +230,18 @@ describe('dishes already on the plan', () => {
     expect(planner.people(on(MON))).toBe(4);
   });
 
+  it('shows the number saved for a recipe that has lost its yield, and takes it off', async () => {
+    const noYield = dish(1, 'Stew', MON, { servings: 20 });
+    plan({ ...noYield, recipe: { ...noYield.recipe!, servings: null } }, { ...dish(2, 'Tacos', TUE), recipe: { ...noYield.recipe!, servings: null } });
+    expect(planner.people(on(MON))).toBe(20);
+    expect(planner.people(on(TUE))).toBeNull(); // nothing to scale and nothing saved
+    void planner.setPeople(on(MON), null);
+    expect(planner.people(on(MON))).toBeNull();
+    await planner.settled();
+    expect(vi.mocked(setEntryServings).mock.calls.map((c) => c[2])).toEqual([null]);
+    expect(rows.get(1)!.servings).toBeNull();
+  });
+
   it('refuses a number for a dish somebody else has changed since', async () => {
     plan(dish(1, 'Stew', MON));
     rows.set(1, { ...rows.get(1)!, servings: 2, version: ++lastVersion });
@@ -238,6 +250,20 @@ describe('dishes already on the plan', () => {
     await settle();
     expect(rows.get(1)!.servings).toBe(2);
     expect(planner.people(on(MON))).toBe(2);
+  });
+
+  it('takes no number for a dish being put back until it is saved again', async () => {
+    plan(dish(1, 'Stew', MON, { servings: 8 }));
+    await planner.remove(planner.at(on(MON))[0]);
+    undo();
+    expect(names(MON)).toEqual(['Stew']);
+    expect(planner.people(on(MON))).toBeNull();
+    void planner.setPeople(on(MON), 6);
+    await settle();
+    expect(setEntryServings).not.toHaveBeenCalled();
+    calls[0].save();
+    await settle();
+    expect(vi.mocked(setEntryServings).mock.calls.map((c) => [c[1] > 0, c[2]])).toEqual([[true, 8]]);
   });
 
   it('puts back the same dishes when a move is undone, and leaves what was added beside them', async () => {

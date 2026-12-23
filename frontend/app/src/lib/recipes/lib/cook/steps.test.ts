@@ -79,6 +79,12 @@ describe('annotateSteps', () => {
     expect(one('Cook with 2 1/4 cups of water for 15 minutes in a 9x13 dish.', [], 2)).toBe(
       'Cook with {4 ½ cups} of water for 15 minutes in a 9x13 dish.',
     );
+    expect(one('Stir in 3/4 cup of cream and 1/3 cup of stock.', [], 0.5)).toBe('Stir in {3\u20448 cup} of cream and {1\u20446 cup} of stock.');
+  });
+  it('keeps the number the recipe wrote when nothing is scaled', () => {
+    expect(one('Add 3/8 teaspoon of salt, 1 1/2 cups of flour and 1.2 pounds of beans.', [])).toBe(
+      'Add 3\u20448 teaspoon of salt, 1 ½ cups of flour and 1.2 pounds of beans.',
+    );
   });
   it('scales a count the recipe wrote, with its plural', () => {
     const cake = [ing(2, null, 'Eggs'), ing(1, 'cup', 'Milk'), ing(1, 'can', 'Coconut milk'), ing(1, null, 'Yellow onion'), ing(3, null, 'Lemons')];
@@ -111,6 +117,8 @@ describe('amountText', () => {
     expect(amountText(2.5, 'lb')).toBe('2 ½ lb');
     expect(amountText(0.75, 'cup', 1.5)).toBe('1 1\u20448 cups');
     expect(amountText(1.99, 'lb')).toBe('2 lb');
+    expect(amountText(0.375, 'tsp')).toBe('3\u20448 tsp');
+    expect(amountText(3.75, 'cloves', 0.5)).toBe('2 cloves');
     expect(amountText(null, null)).toBe('');
   });
 });
@@ -129,5 +137,6 @@ describe('storedAmount', () => {
     expect(storedAmount(0.25, 'kg')).toBe('0.25 kg');
     expect(storedAmount(1.5, 'cup')).toBe('1 ½ cups');
     expect(amountText(1.1, 'kg')).toBe('1.1 kg');
+    expect(amountText(1.3, 'kg', 0.5)).toBe('0.65 kg');
   });
 });

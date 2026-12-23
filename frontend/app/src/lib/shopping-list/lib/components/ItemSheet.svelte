@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Sheet from '#lib/tonight/Sheet.svelte';
   import type { ShoppingListItemDto } from '../types';
 
@@ -28,12 +29,17 @@
   let unit = $state('');
   let category = $state('');
 
+  const itemId = $derived(item?.id);
+  // Filled when an item opens. A change to it after that leaves what has been typed alone.
   $effect.pre(() => {
-    if (!item) return;
-    name = item.name;
-    quantity = item.quantity == null ? '' : String(item.quantity);
-    unit = item.unit ?? '';
-    category = item.category;
+    if (itemId === undefined) return;
+    untrack(() => {
+      if (!item) return;
+      name = item.name;
+      quantity = item.quantity == null ? '' : String(item.quantity);
+      unit = item.unit ?? '';
+      category = item.category;
+    });
   });
   const options = $derived(category && !aisles.includes(category) ? [...aisles, category] : aisles);
 
