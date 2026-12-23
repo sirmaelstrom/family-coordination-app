@@ -4,6 +4,8 @@
   // the canonical #lib/session store via ctx (M8); this island never fetches /api/me.
   // The state and its load/write ordering live in PastListsState (quest 41337b6f): two Resources,
   // and a delete that runs inside both their windows.
+  import PageHead from '#lib/shell/PageHead.svelte';
+  import Icon from '#lib/shell/Icon.svelte';
   import { resolve } from '$app/paths';
   import { goto } from '$app/navigation';
   import type { ShellContext } from '#lib/session.svelte.ts';
@@ -47,109 +49,72 @@
   });
 </script>
 
-<div class="pl-container">
-  <header class="pl-header">
-    <div class="pl-title-row">
-      <a class="pl-back" href={resolve('/shopping-list')} aria-label="Back to shopping list">←</a>
-      <h1 class="pl-title">Past Lists</h1>
-    </div>
-    <label class="pl-filter">
-      <input type="checkbox" bind:checked={past.favoritesOnly} />
-      Favorites only
-    </label>
-  </header>
+<div class="page">
+  <PageHead title="Past Lists">
+    {#snippet beside()}<a class="b-plain back" href={resolve('/shopping-list')}><Icon name="back" size={20} />Shopping</a>{/snippet}
+  </PageHead>
+  <div class="choices" role="group" aria-label="Filter lists">
+    <label class="choice"><input type="checkbox" bind:checked={past.favoritesOnly} />Favorites only</label>
+  </div>
 
   {#if past.error}
-    <div class="pl-error" role="alert">
-      <span>{past.error}</span>
-      <button type="button" onclick={() => past.load()}>Retry</button>
+    <div class="problem" role="alert">
+      {past.error}
+      <button type="button" class="b-text" onclick={() => past.load()}>Retry</button>
     </div>
   {/if}
 
   {#if past.loading}
-    <p class="pl-status">Loading…</p>
+    <p class="waiting">Loading…</p>
   {:else if past.archived.length === 0}
-    <p class="pl-status">
-      {past.favoritesOnly ? 'No favorite past lists.' : 'No past lists yet — archived lists land here.'}
-    </p>
+    <p class="hint">{past.favoritesOnly ? 'No favorite past lists.' : 'No past lists yet — archived lists land here.'}</p>
   {:else}
-    <ul class="pl-list">
+    <ul class="flat-rows">
       {#each past.archived as row (row.id)}
-        <li class="pl-row">
-          <button
-            type="button"
-            class="pl-row-main"
-            aria-expanded={past.detail?.id === row.id}
-            onclick={() => past.toggleDetail(row.id)}
-          >
-            <span class="pl-row-name">
-              {row.isFavorite ? '★ ' : ''}{row.name}
-            </span>
-            <span class="pl-row-meta">
-              {formatDate(row.createdAt)} · {row.itemCount} item{row.itemCount === 1 ? '' : 's'}
-              {#if row.hasMealPlan}· from meal plan{/if}
-            </span>
+        <li class="flat-row">
+          <button type="button" class="what" aria-expanded={past.detail?.id === row.id} onclick={() => past.toggleDetail(row.id)}>
+            <b>{row.isFavorite ? '★ ' : ''}{row.name}</b>
+            <small>
+              {formatDate(row.createdAt)}, {row.itemCount} item{row.itemCount === 1 ? '' : 's'}{#if row.hasMealPlan}, from meal plan{/if}
+            </small>
           </button>
-          <div class="pl-row-actions">
-            <button type="button" class="pl-btn" onclick={() => handleReopen(row.id)}>
-              Reopen
-            </button>
-            <button
-              type="button"
-              class="pl-btn pl-btn-danger"
-              onclick={() => (confirmDeleteId = row.id)}
-            >
-              Delete
-            </button>
-          </div>
+          <span class="acts">
+            <button type="button" class="b-plain" onclick={() => handleReopen(row.id)}>Reopen</button>
+            <button type="button" class="b-text danger" onclick={() => (confirmDeleteId = row.id)}>Delete</button>
+          </span>
 
           {#if past.detail?.id === row.id}
-            <div class="pl-detail">
+            <div class="detail">
               {#if past.detail.items.length === 0}
-                <p class="pl-status">This list has no items.</p>
+                <p class="hint">This list has no items.</p>
               {:else}
-                <ul class="pl-items">
+                <ul>
                   {#each past.detail.items as item (item.id)}
                     <li>
-                      <label class="pl-item">
-                        <input
-                          type="checkbox"
-                          checked={past.pickedIds.has(item.id)}
-                          onchange={() => past.togglePick(item.id)}
-                        />
-                        <span class="pl-item-name" class:checked={item.isChecked}>
-                          {item.name}
-                        </span>
-                        {#if item.quantity != null}
-                          <span class="pl-item-qty">{item.quantity} {item.unit ?? ''}</span>
-                        {/if}
-                        <span class="pl-item-cat">{item.category}</span>
+                      <label>
+                        <input type="checkbox" checked={past.pickedIds.has(item.id)} onchange={() => past.togglePick(item.id)} />
+                        <span class:got={item.isChecked}>{item.name}</span>
+                        <span class="amount">{#if item.quantity != null}{item.quantity} {item.unit ?? ''}{/if}</span>
+                        <small>{item.category}</small>
                       </label>
                     </li>
                   {/each}
                 </ul>
-                <div class="pl-pick-bar">
+                <div class="to">
                   {#if past.activeLists.length > 0}
-                    <label class="pl-target">
+                    <label>
                       Add to
-                      <select bind:value={past.targetListId}>
+                      <select class="entry" bind:value={past.targetListId}>
                         {#each past.activeLists as target (target.id)}
-                          <option value={target.id}>
-                            {target.isFavorite ? '★ ' : ''}{target.name}
-                          </option>
+                          <option value={target.id}>{target.isFavorite ? '★ ' : ''}{target.name}</option>
                         {/each}
                       </select>
                     </label>
-                    <button
-                      type="button"
-                      class="pl-btn pl-btn-primary"
-                      disabled={past.pickedIds.size === 0 || past.adding}
-                      onclick={() => past.addPicked()}
-                    >
+                    <button type="button" class="b-now" disabled={past.pickedIds.size === 0 || past.adding} onclick={() => past.addPicked()}>
                       {past.adding ? 'Adding…' : `Add ${past.pickedIds.size || ''} picked`}
                     </button>
                   {:else}
-                    <span class="pl-status">No active list to add to — reopen this one instead.</span>
+                    <span class="hint">No active list to add to — reopen this one instead.</span>
                   {/if}
                 </div>
               {/if}
@@ -161,7 +126,7 @@
   {/if}
 
   {#if past.detailLoading}
-    <p class="pl-status">Loading list…</p>
+    <p class="waiting">Loading list…</p>
   {/if}
 </div>
 
@@ -176,158 +141,80 @@
 />
 
 <style>
-  .pl-container {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 16px;
+  .page {
+    max-width: 860px;
+    padding: 12px 24px 40px;
   }
-  .pl-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 24px;
+  .back {
+    order: -1;
+    min-height: 44px;
+    padding: 0 14px 0 8px;
   }
-  .pl-title-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
+  .choices {
+    margin: 4px 0 16px;
   }
-  .pl-back {
-    font-size: 1.5rem;
-    text-decoration: none;
-    color: var(--color-text);
-  }
-  .pl-title {
-    font-size: 2.125rem;
-    font-weight: 400;
-    margin: 0;
-    color: var(--color-text);
-  }
-  .pl-filter {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--color-text);
-    cursor: pointer;
-  }
-  .pl-status {
-    color: var(--color-text-muted, #666);
-    padding: 8px 0;
-  }
-  .pl-error {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
-    margin-bottom: 16px;
-    border: 1px solid var(--color-danger, #c62828);
-    border-radius: 8px;
-    color: var(--color-danger, #c62828);
-  }
-  .pl-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .pl-row {
-    border: 1px solid var(--color-border, #ddd);
-    border-radius: 10px;
-    padding: 10px 12px;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 6px 12px;
-    align-items: center;
-  }
-  .pl-row-main {
+  .what {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
     text-align: left;
-    background: none;
-    border: none;
-    padding: 0;
     cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    color: var(--color-text);
   }
-  .pl-row-name {
-    font-weight: 500;
-  }
-  .pl-row-meta {
-    font-size: 0.85rem;
-    color: var(--color-text-muted, #666);
-  }
-  .pl-row-actions {
-    display: flex;
-    gap: 8px;
-  }
-  .pl-btn {
-    border: 1px solid var(--color-border, #ccc);
-    background: none;
-    border-radius: 8px;
-    padding: 6px 12px;
-    cursor: pointer;
-    color: var(--color-text);
-  }
-  .pl-btn-danger {
-    color: var(--color-danger, #c62828);
-    border-color: var(--color-danger, #c62828);
-  }
-  .pl-btn-primary {
-    color: var(--color-primary, #1565c0);
-    border-color: var(--color-primary, #1565c0);
-  }
-  .pl-btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .pl-detail {
+  .detail {
     grid-column: 1 / -1;
-    border-top: 1px solid var(--color-border, #eee);
-    padding-top: 8px;
+    padding: 4px 8px 8px 0;
   }
-  .pl-items {
-    list-style: none;
+  .detail ul {
+    display: grid;
+    gap: 0 24px;
     margin: 0;
     padding: 0;
+    list-style: none;
   }
-  .pl-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 4px 0;
-    cursor: pointer;
-    color: var(--color-text);
-  }
-  .pl-item-name.checked {
-    text-decoration: line-through;
-    color: var(--color-text-muted, #888);
-  }
-  .pl-item-qty {
-    font-size: 0.85rem;
-    color: var(--color-text-muted, #666);
-  }
-  .pl-item-cat {
-    margin-left: auto;
-    font-size: 0.75rem;
-    color: var(--color-text-muted, #999);
-  }
-  .pl-pick-bar {
-    display: flex;
+  .detail li label {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto 76px;
     align-items: center;
     gap: 12px;
-    margin-top: 10px;
-    flex-wrap: wrap;
+    min-height: 48px;
+    border-top: 1px solid var(--line);
+    cursor: pointer;
+    overflow-wrap: anywhere;
   }
-  .pl-target {
+  .detail input {
+    width: 22px;
+    height: 22px;
+    margin: 0;
+  }
+  .got {
+    color: var(--text-soft);
+    text-decoration: line-through;
+  }
+  .amount {
+    font-weight: 600;
+  }
+  .detail small {
+    color: var(--text-soft);
+  }
+  .to {
     display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--color-text);
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .to label {
+    flex: 1 1 200px;
+    display: grid;
+    gap: 5px;
+    color: var(--text-soft);
+    font-size: 0.9375rem;
+  }
+  @media (max-width: 959.98px) {
+    .page {
+      padding: 4px 16px 32px;
+    }
   }
 </style>

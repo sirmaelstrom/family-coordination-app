@@ -43,6 +43,7 @@ function draft(baseVersion: number | null): RecipeDraftData {
     prepTimeMinutes: null,
     cookTimeMinutes: null,
     ingredients: [],
+    recipeType: null,
     baseVersion,
   };
 }
@@ -67,6 +68,94 @@ function full(version: number): RecipeFullDto {
     ingredients: [],
   };
 }
+
+describe('leaving the editor before the autosave fires', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.resetAllMocks();
+    vi.mocked(getCategories).mockResolvedValue([]);
+    vi.mocked(getDraft).mockResolvedValue(null);
+    vi.mocked(getRecipe).mockResolvedValue(full(5));
+    await recipeEditStore.load(RECIPE_ID);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('sends what was typed since the last autosave, once', async () => {
+    recipeEditStore.form.instructions = 'Simmer for an hour';
+    recipeEditStore.onEdit();
+    recipeEditStore.teardown();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(saveDraft).mock.calls[0][0]).toMatchObject({ instructions: 'Simmer for an hour', baseVersion: 5 });
+  });
+
+  it('keeps the recipe type through the draft', async () => {
+    recipeEditStore.form.recipeType = 'dessert';
+    recipeEditStore.onEdit();
+    recipeEditStore.teardown();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.mocked(saveDraft).mock.calls[0][0]).toMatchObject({ recipeType: 'dessert' });
+
+    vi.mocked(getDraft).mockResolvedValue({ ...draft(5), recipeType: 'dessert' });
+    await recipeEditStore.load(RECIPE_ID);
+    expect(recipeEditStore.form.recipeType).toBe('dessert');
+  });
+
+  it('sends nothing when the autosave already ran', async () => {
+    recipeEditStore.onEdit();
+    await vi.advanceTimersByTimeAsync(2000);
+    recipeEditStore.teardown();
+
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing after Cancel', async () => {
+    vi.stubGlobal('window', { location: { assign: vi.fn() } });
+    recipeEditStore.onEdit();
+    recipeEditStore.cancel();
+    recipeEditStore.teardown();
+    vi.unstubAllGlobals();
+
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  it('opens anyway when that save never answers', async () => {
+    let landed!: () => void;
+    vi.mocked(saveDraft).mockReturnValueOnce(new Promise<void>((r) => (landed = r)));
+    recipeEditStore.onEdit();
+    recipeEditStore.teardown();
+
+    let open = false;
+    const reopened = recipeEditStore.load(RECIPE_ID).then(() => (open = true));
+    try {
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(open).toBe(true);
+    } finally {
+      landed();
+      await reopened;
+    }
+  });
+
+  it('reopening waits for that save before it reads the draft', async () => {
+    let landed!: () => void;
+    vi.mocked(saveDraft).mockReturnValueOnce(new Promise<void>((r) => (landed = r)));
+    vi.mocked(getDraft).mockClear();
+    recipeEditStore.onEdit();
+    recipeEditStore.teardown();
+
+    const reopened = recipeEditStore.load(RECIPE_ID);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getDraft).not.toHaveBeenCalled();
+    } finally {
+      landed();
+      await reopened;
+    }
+    expect(getDraft).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('recipe draft base version (0c97a292)', () => {
   beforeEach(() => {

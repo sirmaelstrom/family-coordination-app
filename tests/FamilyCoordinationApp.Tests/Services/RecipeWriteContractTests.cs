@@ -66,7 +66,8 @@ public class RecipeWriteContractTests
             new(Name: "stock", Quantity: 1.5m, Unit: "l", Category: "Pantry",
                 Notes: null, GroupName: null, SortOrder: 1),
         },
-        BaseVersion: 7);
+        BaseVersion: 7,
+        RecipeType: RecipeType.Dessert);
 
     /// <summary>The GET /draft body: what the SPA restores, base version included (quest 0c97a292).</summary>
     public static RecipeDraftData BuildRepresentativeDraft() => new(
@@ -79,7 +80,8 @@ public class RecipeWriteContractTests
         PrepTimeMinutes: 5,
         CookTimeMinutes: 30,
         Ingredients: [new IngredientDraftData("stock", 1.5m, "l", "Pantry", null, null, 1)],
-        BaseVersion: 7);
+        BaseVersion: 7,
+        RecipeType: RecipeType.Dessert);
 
     private static readonly string DraftReadFixturePath =
         Path.Combine(AppContext.BaseDirectory, "Fixtures", "RecipeDraft", "draft.json");

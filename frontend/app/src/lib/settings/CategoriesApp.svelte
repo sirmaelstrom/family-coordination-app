@@ -2,9 +2,11 @@
   // Categories view (#settings-categories-root). Parity with Categories.razor:
   // add form, active list with drag-reorder (svelte-dnd-action), edit dialog,
   // soft-delete with an "in use" confirm, and a deleted-list with restore.
+  import PageHead from '#lib/shell/PageHead.svelte';
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
+  import { dropReplayedClick } from '#lib/shared/dnd.ts';
   import type { ShellContext, CategoryDto, CategoryWriteRequest } from './lib/types';
   import { categoriesStore } from './lib/categoriesStore.svelte';
   import { formatDeletedDate } from './lib/dates';
@@ -93,85 +95,76 @@
   }
 </script>
 
-<div class="set-page">
-  <h1 class="set-title">Manage Categories</h1>
-  <p class="set-subtitle">Customize ingredient categories for your household. Drag to reorder to match your store layout.</p>
+<PageHead title="Manage Categories" />
+<p class="page-lead">Customize ingredient categories for your household. Drag to reorder to match your store layout.</p>
 
-  {#if store.loading}
-    <div class="set-skeleton">Loading…</div>
-  {:else if store.error}
-    <div class="set-error">{store.error}</div>
-  {:else}
-    <!-- Add new -->
-    <section class="set-card">
-      <h2 class="set-card-title">Add New Category</h2>
-      <div class="set-add-row">
-        <input class="set-input set-grow" type="text" placeholder="Name" bind:value={newName} onkeydown={(e) => e.key === 'Enter' && add()} />
-        <input class="set-input" type="text" placeholder="Emoji" bind:value={newEmoji} />
-        <input class="set-color" type="color" bind:value={newColor} aria-label="Color" />
-        <button type="button" class="set-btn-primary" onclick={add}>Add</button>
+{#if store.loading}
+  <p class="waiting">Loading…</p>
+{:else if store.error}
+  <p class="problem" role="alert">{store.error}</p>
+{:else}
+  <div class="page-two">
+    <section class="page-part">
+      <h2 class="part-head">Add New Category</h2>
+      <div class="new">
+        <input class="entry" type="text" placeholder="Name" aria-label="Name" bind:value={newName} onkeydown={(e) => e.key === 'Enter' && add()} />
+        <input class="entry" type="text" placeholder="Emoji" aria-label="Emoji" bind:value={newEmoji} />
+        <input class="color-well" type="color" bind:value={newColor} aria-label="Color" />
+        <button type="button" class="b-now" onclick={add}>Add</button>
       </div>
     </section>
 
-    <!-- Active list (drag-reorder) -->
-    <section class="set-card">
-      <h2 class="set-card-title">Active Categories</h2>
+    <section class="page-part main">
+      <h2 class="part-head">Active Categories</h2>
       {#if rows.length === 0}
-        <div class="set-empty">No categories yet. Add one above.</div>
+        <p class="hint">No categories yet. Add one above.</p>
       {:else}
         <ul
-          class="set-list"
+          class="flat-rows"
           use:dndzone={{ items: rows, flipDurationMs: 150, dropTargetStyle: {}, delayTouchStart: 250 }}
+          onclickcapture={dropReplayedClick}
           onconsider={handleConsider}
           onfinalize={handleFinalize}
         >
           {#each rows as cat (cat.id)}
-            <li class="set-row">
-              <div class="set-row-main">
-                <span class="set-grip" aria-hidden="true">⠿</span>
-                <span class="set-swatch" style="background-color: {cat.color}"></span>
-                <span class="set-name">{cat.name}</span>
-                {#if cat.isDefault}
-                  <span class="set-chip set-chip-info">Default</span>
-                {/if}
-              </div>
-              <div class="set-row-actions">
-                <button type="button" class="set-icon-btn" aria-label="Edit category" onclick={() => openEdit(cat)}>
+            <li class="flat-row aisle" style:--swatch={cat.color}>
+              <span class="row-grip" aria-hidden="true"></span>
+              <span class="what"><b>{cat.name}</b></span>
+              {#if cat.isDefault}<span class="row-tag">Default</span>{/if}
+              <span class="acts">
+                <button type="button" class="row-tool" aria-label="Edit category" onclick={() => openEdit(cat)}>
                   <Icon name="edit" size={18} />
                 </button>
-                <button type="button" class="set-icon-btn set-danger" aria-label="Delete category" onclick={() => askDelete(cat)}>
+                <button type="button" class="row-tool" aria-label="Delete category" onclick={() => askDelete(cat)}>
                   <Icon name="delete" size={18} />
                 </button>
-              </div>
+              </span>
             </li>
           {/each}
         </ul>
       {/if}
     </section>
 
-    <!-- Deleted list -->
     {#if store.deleted.length > 0}
-      <section class="set-card">
-        <h2 class="set-card-title">Deleted Categories</h2>
-        {#each store.deleted as cat (cat.categoryId)}
-          <div class="set-row set-row-muted">
-            <div class="set-row-main">
-              <span class="set-swatch" style="background-color: {cat.color}"></span>
-              <span class="set-name">{cat.name}</span>
-              <span class="set-deleted-note">(deleted {formatDeletedDate(cat.deletedAt)})</span>
-            </div>
-            <button type="button" class="set-btn-text" onclick={() => store.restore(cat.categoryId)}>Restore</button>
-          </div>
-        {/each}
+      <section class="page-part">
+        <h2 class="part-head">Deleted Categories</h2>
+        <ul class="flat-rows">
+          {#each store.deleted as cat (cat.categoryId)}
+            <li class="flat-row aisle gone" style:--swatch={cat.color}>
+              <span class="what"><b>{cat.name}</b><small>(deleted {formatDeletedDate(cat.deletedAt)})</small></span>
+              <button type="button" class="b-text" onclick={() => store.restore(cat.categoryId)}>Restore</button>
+            </li>
+          {/each}
+        </ul>
       </section>
     {/if}
-  {/if}
+  </div>
+{/if}
 
-  <!-- The other deleted list. On a phone, Settings opens this page, so this is the way to it. -->
-  <p class="set-also">
-    Deleted a recipe? Restore it from <a href={resolve('/settings/deleted-recipes')}>Deleted Recipes</a>.
-  </p>
-</div>
+<!-- The other deleted list. On a phone, Settings opens this page, so this is the way to it. -->
+<p class="hint also">
+  Deleted a recipe? Restore it from <a class="text-link" href={resolve('/settings/deleted-recipes')}>Deleted Recipes</a>.
+</p>
 
 <CategoryEditDialog open={editing != null} category={editing} onCancel={() => (editing = null)} onSave={saveEdit} />
 <ConfirmDialog
@@ -185,198 +178,30 @@
 />
 
 <style>
-  .set-page {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 24px 16px 96px;
+  .also {
+    margin-top: 34px;
   }
-  .set-title {
-    margin: 0 0 4px;
-    font-size: 1.5rem;
-    font-weight: 500;
+  .new {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 64px;
+    gap: 6px;
   }
-  .set-subtitle {
-    margin: 0 0 20px;
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
+  .new > :first-child,
+  .new > .b-now {
+    grid-column: 1 / -1;
   }
-  .set-card {
-    background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-1);
-    padding: 16px;
-    margin-bottom: 16px;
-  }
-  .set-card-title {
-    margin: 0 0 12px;
-    font-size: 1rem;
-    font-weight: 500;
-  }
-  .set-add-row {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .set-input {
-    font: inherit;
-    padding: 10px 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-line-strong);
-    background: var(--color-surface);
-    color: var(--color-text);
-    min-width: 120px;
-  }
-  .set-input:focus {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-  }
-  .set-grow {
-    flex: 1;
-    min-width: 160px;
-  }
-  .set-color {
-    width: 48px;
-    height: 42px;
-    padding: 2px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    cursor: pointer;
-  }
-  .set-btn-primary {
-    font: inherit;
-    font-weight: 500;
-    padding: 10px 20px;
-    min-height: 42px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: var(--color-primary);
-    color: #fff;
-    cursor: pointer;
-  }
-  .set-btn-primary:hover {
-    background: var(--color-primary-hover);
-  }
-  .set-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    min-height: 48px;
-  }
-  .set-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 4px;
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-divider);
+  .aisle {
+    grid-template-columns: 34px minmax(0, 1fr) auto auto;
+    padding-left: 0;
+    box-shadow: inset 8px 0 0 var(--swatch);
     cursor: grab;
   }
-  .set-row:last-child {
-    border-bottom: none;
+  .aisle .row-grip {
+    margin-left: 10px;
   }
-  .set-row:active {
-    cursor: grabbing;
-  }
-  .set-row-muted {
-    opacity: 0.65;
+  .gone {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: 20px;
     cursor: default;
-  }
-  .set-row-main {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .set-grip {
-    color: var(--color-text-disabled);
-  }
-  .set-swatch {
-    width: 22px;
-    height: 22px;
-    border-radius: 4px;
-    flex-shrink: 0;
-    border: 1px solid var(--color-line);
-  }
-  .set-name {
-    overflow-wrap: anywhere;
-  }
-  .set-deleted-note {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-  }
-  .set-chip {
-    font-size: 0.6875rem;
-    font-weight: 500;
-    padding: 2px 10px;
-    border-radius: 12px;
-    white-space: nowrap;
-  }
-  .set-chip-info {
-    border: 1px solid var(--color-info);
-    color: var(--color-info);
-  }
-  .set-row-actions {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-  }
-  .set-icon-btn {
-    width: 34px;
-    height: 34px;
-    display: grid;
-    place-items: center;
-    border: none;
-    background: transparent;
-    color: var(--color-text-muted);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    font-size: 0.95rem;
-  }
-  .set-icon-btn:hover {
-    background: var(--color-action-hover);
-  }
-  .set-danger:hover {
-    color: var(--color-error);
-  }
-  .set-btn-text {
-    font: inherit;
-    font-weight: 500;
-    background: transparent;
-    border: none;
-    color: var(--color-primary);
-    cursor: pointer;
-    padding: 6px 10px;
-    border-radius: var(--radius-sm);
-  }
-  .set-btn-text:hover {
-    background: var(--color-action-hover);
-  }
-  .set-empty,
-  .set-skeleton,
-  .set-error {
-    padding: 16px;
-    border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-  }
-  .set-error {
-    background: rgba(229, 57, 53, 0.08);
-    border-left: 4px solid var(--color-error);
-    color: var(--color-text);
-  }
-  .set-also {
-    margin: 8px 0 0;
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-  }
-  .set-also a {
-    color: var(--color-primary);
   }
 </style>

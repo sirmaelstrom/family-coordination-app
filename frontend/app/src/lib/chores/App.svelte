@@ -5,6 +5,10 @@
   import { boardStore } from './lib/state.svelte';
   import { startLiveness, type LivenessHandle } from '#lib/liveness.ts';
   import { showToast } from '#lib/shared/toast-store.svelte.ts';
+  import { wide } from '#lib/shared/viewport.ts';
+  import Reach from '#lib/shell/Reach.svelte';
+  import Icon from '#lib/shell/Icon.svelte';
+  import PageHead from '#lib/shell/PageHead.svelte';
   import ViewSwitcher from './lib/components/ViewSwitcher.svelte';
   import PileControls from './lib/components/PileControls.svelte';
   import NeedsAttentionBoard from './lib/components/NeedsAttentionBoard.svelte';
@@ -44,6 +48,9 @@
   let { ctx }: Props = $props();
 
   const store = boardStore;
+
+  /** A phone's title row has room for one switch, not for two. */
+  const pileOnBar = $derived(wide.current || store.showFitsMeChip);
 
   let liveness: LivenessHandle | null = null;
 
@@ -286,27 +293,17 @@
 </script>
 
 <div class="ch-container">
-  <header class="ch-header">
-    <h1 class="ch-title">Chores</h1>
-    <div class="ch-header-end">
-      <span class="ch-user">{ctx.userName}</span>
-      <button
-        type="button"
-        class="ch-settings-btn"
-        aria-label="Digest settings"
-        onclick={() => (digestSettingsOpen = true)}
-      >
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-          <path
-            d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.02 7.02 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54a7.02 7.02 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.08.62-.08.94s.03.64.07.94L2.75 14.52a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.36 1.04.67 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7.02 7.02 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"
-            fill="currentColor"
-          />
-        </svg>
+  <PageHead title="Chores">
+    {#snippet actions()}
+      {#if !pileOnBar}{@render pile()}{/if}
+      <button type="button" class="ch-tool" aria-label="Digest settings" title="Digest settings" onclick={() => (digestSettingsOpen = true)}>
+        <Icon name="settings" />
       </button>
-    </div>
-  </header>
+      {#if wide.current}{@render adder()}{/if}
+    {/snippet}
+  </PageHead>
 
-  <div class="ch-toolbar">
+  <div class="ch-bar">
     <ViewSwitcher
       active={store.lens}
       defaultLens={store.defaultView ?? 'up-for-grabs'}
@@ -314,17 +311,18 @@
       onSelect={(l) => store.setLens(l)}
       onSetDefault={(l) => store.saveDefaultView(l)}
     />
+    {#if pileOnBar}{@render pile()}{/if}
   </div>
 
   {#if store.error}
-    <div class="ch-inline-error" role="alert">
+    <div class="problem" role="alert">
       <span>{store.error}</span>
-      <button type="button" class="ch-retry" onclick={loadBoard}>Retry</button>
+      <button type="button" class="b-text" onclick={loadBoard}>Retry</button>
     </div>
   {/if}
 
   {#if store.loading && !store.board}
-    <div class="ch-loading">Loading the board…</div>
+    <p class="waiting">Loading the board…</p>
   {:else if store.board}
     <!--
       View routing (Model A board IA). The PRIMARY filters (Up for grabs / Mine /
@@ -334,20 +332,6 @@
       CLIENT-SIDE grouping of the ONE board payload — switching `store.lens` NEVER
       refetches (M11). All share the same optimistic card handlers.
     -->
-    <!--
-      Up-for-grabs pile controls (Phase 15 R4′). Pull-only + up-for-grabs-only:
-      the "Quick first" ordering toggle (WP-01; WP-03 adds "Fits me"). Gated on
-      the lens so it never shows on Mine / All; the store resets it on lens-switch.
-    -->
-    {#if store.lens === 'up-for-grabs'}
-      <PileControls
-        quickFirst={store.pileQuickFirst}
-        onToggleQuickFirst={() => store.togglePileQuickFirst()}
-        fitsMe={store.pileFitsMe}
-        showFitsMe={store.showFitsMeChip}
-        onToggleFitsMe={() => store.togglePileFitsMe()}
-      />
-    {/if}
     {#if store.lens === 'up-for-grabs' || store.lens === 'mine' || store.lens === 'needs-attention'}
       <NeedsAttentionBoard
         sections={store.boardSections}
@@ -412,12 +396,10 @@
         loads lazily on first toggle. Server values only; NO client date math (MN9).
       -->
       <div class="ch-history">
-        <div class="ch-history-toggle" role="tablist" aria-label="Look back view">
+        <div class="ch-history-toggle choices" role="tablist" aria-label="Look back view">
           <button
             type="button"
             role="tab"
-            class="ch-history-tab"
-            class:on={historySubview === 'ledger'}
             aria-selected={historySubview === 'ledger'}
             onclick={() => (historySubview = 'ledger')}
           >
@@ -426,8 +408,6 @@
           <button
             type="button"
             role="tab"
-            class="ch-history-tab"
-            class:on={historySubview === 'logbook'}
             aria-selected={historySubview === 'logbook'}
             onclick={() => (historySubview = 'logbook')}
           >
@@ -451,8 +431,8 @@
         {/if}
       </div>
     {/if}
-  {:else if !store.loading}
-    <div class="ch-empty">No chore board data.</div>
+  {:else if !store.loading && !store.error}
+    <p class="waiting">No chore board data.</p>
   {/if}
 
   <!--
@@ -460,26 +440,35 @@
     Idempotent server-side — a second tap is a safe no-op.
   -->
   {#if store.board && store.board.chores.length === 0}
-    <div class="ch-seed-prompt">
-      <p class="ch-seed-text">No chores yet. Want to start with a suggested set?</p>
-      <button type="button" class="ch-seed-btn" onclick={handleSeedStarter}>
+    <div class="nothing">
+      <b>No chores yet. Want to start with a suggested set?</b>
+      <button type="button" class="b-now" onclick={handleSeedStarter}>
         Load starter chores
       </button>
     </div>
   {/if}
 </div>
 
-<button
-  type="button"
-  class="ch-fab"
-  aria-label="Add a chore"
-  onclick={() => (quickAddOpen = true)}
-  disabled={!store.board}
->
-  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-    <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" fill="currentColor" />
-  </svg>
-</button>
+<!-- They change the list, not which list it is, so they stand apart from the tabs and never slide out of sight. -->
+{#snippet pile()}
+  {#if store.lens === 'up-for-grabs' && store.board}
+    <PileControls
+      quickFirst={store.pileQuickFirst}
+      onToggleQuickFirst={() => store.togglePileQuickFirst()}
+      fitsMe={store.pileFitsMe}
+      showFitsMe={store.showFitsMeChip}
+      onToggleFitsMe={() => store.togglePileFitsMe()}
+    />
+  {/if}
+{/snippet}
+
+{#snippet adder()}
+  <button type="button" class="b-plain ch-add" onclick={() => (quickAddOpen = true)} disabled={!store.board}>
+    <Icon name="add" size={22} weight={2.3} /> Add a chore
+  </button>
+{/snippet}
+
+{#if !wide.current}<Reach>{@render adder()}</Reach>{/if}
 
 <QuickAddSheet
   open={quickAddOpen}
@@ -538,191 +527,48 @@
 
 <style>
   .ch-container {
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 24px 16px 96px;
+    padding: 6px 24px 32px;
   }
-  .ch-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 16px;
+  .ch-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 22px;
   }
-  .ch-title {
-    margin: 0;
-    font-size: 2.125rem;
-    font-weight: 400;
-    color: var(--color-text);
-  }
-  .ch-header-end {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .ch-user {
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-  }
-  .ch-settings-btn {
+  .ch-tool {
     display: grid;
     place-items: center;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    color: var(--color-text-muted);
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
+    width: 44px;
+    height: 44px;
     padding: 0;
-    transition: color 0.15s, background-color 0.15s;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
   }
-  .ch-settings-btn:hover {
-    color: var(--color-text);
-    background: var(--color-action-hover);
+  .ch-tool:hover {
+    background: var(--recess);
   }
-  .ch-toolbar {
-    margin-bottom: 24px;
-  }
-
-  /* ── History lens ("Look back") sub-toggle: Ledger | Logbook ─────────────── */
   .ch-history {
     display: flex;
     flex-direction: column;
     gap: 16px;
   }
-  .ch-history-toggle {
-    display: inline-flex;
-    align-self: center;
-    gap: 2px;
-    padding: 3px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-  }
-  .ch-history-tab {
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 500;
-    border: none;
-    background: transparent;
-    color: var(--color-text-muted);
-    padding: 8px 20px;
-    min-height: 38px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition:
-      background-color 0.15s,
-      color 0.15s;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
-  }
-  .ch-history-tab:hover:not(.on) {
-    color: var(--color-text);
-  }
-  .ch-history-tab.on {
-    background: var(--color-surface);
-    color: var(--color-text);
-    box-shadow: var(--shadow-1);
-  }
-  .ch-history-tab:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -2px;
-  }
-  .ch-loading,
-  .ch-empty {
-    padding: 48px 16px;
-    text-align: center;
-    color: var(--color-text-muted);
-  }
-  .ch-seed-prompt {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    padding: 32px 16px;
-    text-align: center;
-  }
-  .ch-seed-text {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: 0.9375rem;
-  }
-  .ch-seed-btn {
-    font: inherit;
-    font-size: 0.9375rem;
-    font-weight: 500;
-    padding: 10px 24px;
-    border: 1px solid var(--color-primary);
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-primary);
-    cursor: pointer;
-    min-height: 44px;
-    transition: background-color 0.15s;
-  }
-  .ch-seed-btn:hover {
-    background: var(--color-action-hover);
-  }
-  .ch-inline-error {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    margin-bottom: 16px;
-    background: rgba(229, 57, 53, 0.08);
-    border-left: 4px solid var(--color-error);
-    border-radius: var(--radius-sm);
-    color: var(--color-error);
-    font-size: 0.875rem;
-  }
-  .ch-retry {
-    font: inherit;
-    border: none;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    padding: 4px 12px;
-    background: transparent;
-    color: var(--color-error);
-    font-weight: 500;
-  }
-  .ch-retry:hover {
-    background: rgba(229, 57, 53, 0.12);
-  }
 
-  .ch-fab {
-    position: fixed;
-    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-    right: 24px;
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    border: none;
-    background: var(--color-primary);
-    color: #fff;
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    box-shadow: var(--shadow-4);
-    transition:
-      background-color 0.15s,
-      transform 0.1s;
-    z-index: 1050;
-  }
-  /* Mobile: clear the MainLayout bottom nav + safe-area inset. */
-  @media (max-width: 960px) {
-    .ch-fab {
-      bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  @media (max-width: 959.98px) {
+    .ch-container {
+      padding: 0 16px 80px;
     }
-  }
-  .ch-fab:hover:not(:disabled) {
-    background: var(--color-primary-hover);
-  }
-  .ch-fab:active:not(:disabled) {
-    transform: scale(0.95);
-  }
-  .ch-fab:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+    .ch-bar {
+      display: block;
+    }
+    .problem {
+      margin-inline: -16px;
+    }
+    .ch-add {
+      width: 100%;
+      min-height: 50px;
+    }
   }
 </style>

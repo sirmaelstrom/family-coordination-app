@@ -7,31 +7,28 @@
 
 <footer class="sh-footer">
   <a class="sh-footer-link" href="/privacy">Privacy Policy</a>
-  <span class="sh-footer-sep">•</span>
   <a class="sh-footer-link" href="/terms">Terms of Service</a>
-  <span class="sh-footer-sep">•</span>
   <span class="sh-footer-copy">© {year} sirmaelstrom</span>
 </footer>
 
 <style>
   .sh-footer {
     display: flex;
+    min-height: 48px;
     justify-content: center;
     align-items: center;
     flex-wrap: wrap;
-    gap: 16px;
-    padding: 16px;
+    gap: 0 20px;
+    padding: 0 16px;
     color: var(--color-text-muted);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
   }
   .sh-footer-link {
-    color: var(--color-secondary);
+    padding: 14px 0;
+    color: inherit;
     text-decoration: none;
   }
   .sh-footer-link:hover {
     text-decoration: underline;
-  }
-  .sh-footer-sep {
-    color: var(--color-text-muted);
   }
 </style>

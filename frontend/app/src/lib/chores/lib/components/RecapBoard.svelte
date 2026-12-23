@@ -103,19 +103,16 @@
 
 <div class="ch-recap">
   {#if error}
-    <div class="ch-recap-error" role="alert">
+    <div class="problem" role="alert">
       <span>{error}</span>
-      <button type="button" class="ch-recap-retry" onclick={onRetry}>Retry</button>
+      <button type="button" class="b-text" onclick={onRetry}>Retry</button>
     </div>
   {:else if loading && recap == null}
-    <div class="ch-recap-state">Loading the recap…</div>
+    <p class="waiting">Loading the recap…</p>
   {:else if current != null}
     <!-- ── This week ─────────────────────────────────────────────────────── -->
     <section class="ch-recap-current" aria-label="This week's recap">
-      <header class="ch-recap-head">
-        <p class="ch-recap-eyebrow">Week of {weekLabel(current.weekStartLocal)}</p>
-        <h2 class="ch-recap-headline">{current.headline}</h2>
-      </header>
+      <h2 class="ch-recap-headline"><small>Week of {weekLabel(current.weekStartLocal)}</small> {current.headline}</h2>
 
       <div class="ch-recap-totals">
         <div class="ch-recap-total">
@@ -180,10 +177,7 @@
     <!-- ── Week over week ────────────────────────────────────────────────── -->
     {#if hasTrend}
       <section class="ch-recap-trend" aria-label="Chores completed each week">
-        <header class="ch-recap-trend-head">
-          <h3 class="ch-recap-trend-title">Week over week</h3>
-          <p class="ch-recap-trend-sub">Chores completed each week — this week is the last bar.</p>
-        </header>
+        <h2 class="part-head">Week over week <small>Chores completed each week — this week is the last bar.</small></h2>
         <ol class="ch-recap-chart">
           {#each trend as week (week.weekStartLocal)}
             <li class="ch-recap-col" class:is-current={week.isCurrent} class:is-selected={week.weekStartLocal === selectedWeekLocal}>
@@ -219,13 +213,8 @@
             per-person line across weeks, MN2/E1) ──────────────────────────── -->
     {#if hasTrend && selectedPoint != null}
       <section class="ch-recap-breakdown" aria-label="Breakdown for the selected week">
-        <header class="ch-recap-trend-head">
-          <h3 class="ch-recap-trend-title">Who tended what</h3>
-          <p class="ch-recap-trend-sub">
-            {selectedPoint.isCurrent ? 'This week' : `Week of ${weekLabel(selectedPoint.weekStartLocal)}`} —
-            tap a bar above to look back.
-          </p>
-        </header>
+        <h2 class="part-head">Who tended what <small>{selectedPoint.isCurrent ? 'This week' : `Week of ${weekLabel(selectedPoint.weekStartLocal)}`} —
+            tap a bar above to look back.</small></h2>
         {#if selectedPoint.distribution.length > 0 && selectedPoint.totalPoints > 0}
           <ul class="ch-recap-rows" aria-label="Effort by person for the selected week">
             {#each selectedPoint.distribution as member, i (i)}
@@ -250,26 +239,26 @@
     <!-- ── Milestones (collective — effort/count facts, no ranking) ────────── -->
     {#if milestones != null && (milestones.bestWeek != null || milestones.seasonTotalCompletions > 0 || milestones.firstEvers.length > 0)}
       <section class="ch-recap-milestones" aria-label="Milestones">
-        <h3 class="ch-recap-trend-title">Milestones</h3>
-        <div class="ch-recap-stat-grid">
-          <div class="ch-recap-stat">
-            <span class="ch-recap-stat-num">{milestones.seasonTotalCompletions}</span>
-            <span class="ch-recap-stat-label">chores this season</span>
+        <h2 class="part-head">Milestones</h2>
+        <div class="ch-recap-totals">
+          <div class="ch-recap-total">
+            <span class="ch-recap-total-num">{milestones.seasonTotalCompletions}</span>
+            <span class="ch-recap-total-label">chores this season</span>
           </div>
-          <div class="ch-recap-stat">
-            <span class="ch-recap-stat-num">{milestones.seasonTotalPoints}</span>
-            <span class="ch-recap-stat-label">points this season</span>
+          <div class="ch-recap-total">
+            <span class="ch-recap-total-num">{milestones.seasonTotalPoints}</span>
+            <span class="ch-recap-total-label">points this season</span>
           </div>
-          <div class="ch-recap-stat">
-            <span class="ch-recap-stat-num">{milestones.longestActiveStreakWeeks}</span>
-            <span class="ch-recap-stat-label">
+          <div class="ch-recap-total">
+            <span class="ch-recap-total-num">{milestones.longestActiveStreakWeeks}</span>
+            <span class="ch-recap-total-label">
               {milestones.longestActiveStreakWeeks === 1 ? 'week streak' : 'weeks streak'}
             </span>
           </div>
           {#if milestones.bestWeek != null}
-            <div class="ch-recap-stat">
-              <span class="ch-recap-stat-num">{milestones.bestWeek.totalCompletions}</span>
-              <span class="ch-recap-stat-label">best week ({weekLabel(milestones.bestWeek.weekStartLocal)})</span>
+            <div class="ch-recap-total">
+              <span class="ch-recap-total-num">{milestones.bestWeek.totalCompletions}</span>
+              <span class="ch-recap-total-label">best week ({weekLabel(milestones.bestWeek.weekStartLocal)})</span>
             </div>
           {/if}
         </div>
@@ -289,15 +278,13 @@
     <!-- ── Kept moments (notes & photos — the pride-forward highlights) ────── -->
     {#if keptMoments.length > 0}
       <section class="ch-recap-moments" aria-label="Kept moments">
-        <h3 class="ch-recap-trend-title">Kept moments</h3>
+        <h2 class="part-head">Kept moments</h2>
         <ul class="ch-recap-moment-list">
           {#each keptMoments as moment, i (i)}
             <li class="ch-recap-moment">
-              <div class="ch-recap-moment-head">
-                <span class="ch-recap-moment-chore">{moment.choreName}</span>
-                <span class="ch-recap-moment-date">{weekLabel(moment.localDate)}</span>
-                {#if moment.hasPhoto}<span class="ch-recap-moment-photo" title="has a photo">📷</span>{/if}
-              </div>
+              <span class="ch-recap-moment-chore">{moment.choreName}</span>
+              <span class="ch-recap-moment-date">{weekLabel(moment.localDate)}</span>
+              {#if moment.hasPhoto}<span class="ch-recap-moment-photo" title="has a photo">📷</span>{/if}
               {#if moment.note}<p class="ch-recap-moment-note">{moment.note}</p>{/if}
             </li>
           {/each}
@@ -308,7 +295,7 @@
     <!-- ── What got tended (per-room — roomless bucketed as "General") ─────── -->
     {#if whatGotTended.length > 0}
       <section class="ch-recap-tended" aria-label="What got tended">
-        <h3 class="ch-recap-trend-title">What got tended</h3>
+        <h2 class="part-head">What got tended</h2>
         <ul class="ch-recap-tended-list">
           {#each whatGotTended as room, i (i)}
             <li class="ch-recap-tended-row">
@@ -330,19 +317,14 @@
     <!-- ── Quiet corners (the shared gone-quiet band — framed collectively) ── -->
     {#if goneQuiet.length > 0}
       <section class="ch-recap-quiet" aria-label="Quiet corners">
-        <h3 class="ch-recap-trend-title">Quiet corners</h3>
-        <p class="ch-recap-trend-sub">Chores that haven't been done in a while.</p>
-        <ul class="ch-recap-quiet-list">
+        <h2 class="part-head">Quiet corners <small>Chores that haven't been done in a while.</small></h2>
+        <ul class="ch-recap-moment-list">
           {#each goneQuiet as q, i (i)}
-            <li class="ch-recap-qcard">
-              <div class="ch-recap-qhead">
-                <span class="ch-recap-qname">{q.choreName}</span>
-                <span class="ch-recap-pill" class:soft={q.reason === 'slipped'}>
-                  {q.reason === 'snoozed' ? 'Snoozed' : 'Missed'}
-                </span>
-              </div>
-              <p class="ch-recap-qmeta">
-                {q.cadenceLabel} ·
+            <li class="ch-recap-moment">
+              <span class="ch-recap-moment-chore">{q.choreName}</span>
+              <span class="ch-recap-moment-date">{q.reason === 'snoozed' ? 'Snoozed' : 'Missed'}</span>
+              <p class="ch-recap-moment-note">
+                {q.cadenceLabel},
                 {#if q.lastCompletedLocalDate}
                   last done {weekLabel(q.lastCompletedLocalDate)}
                 {:else}
@@ -355,8 +337,8 @@
       </section>
     {/if}
   {:else}
-    <div class="ch-recap-state">
-      <p class="ch-recap-empty-head">No recap yet.</p>
+    <div class="nothing">
+      <b>No recap yet.</b>
       <p>The weekly recap fills in as chores get completed.</p>
     </div>
   {/if}
@@ -364,203 +346,156 @@
 
 <style>
   .ch-recap {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+    display: grid;
+    gap: 28px;
   }
-
-  /* ── This week ──────────────────────────────────────────────────────────── */
-  .ch-recap-current {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: 16px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-  }
-  .ch-recap-head {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .ch-recap-eyebrow {
-    margin: 0;
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--color-text-muted);
+  .ch-recap > section {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+    min-width: 0;
   }
   .ch-recap-headline {
+    display: grid;
+    gap: 4px;
     margin: 0;
-    font-size: 1.125rem;
-    font-weight: 600;
-    line-height: 1.3;
-    color: var(--color-text);
+    font-size: 1.625rem;
+    letter-spacing: -0.018em;
+    line-height: 1.15;
   }
-
+  .ch-recap-headline small {
+    color: var(--text-soft);
+    font: 500 0.9375rem/1.2 var(--ui);
+    letter-spacing: 0;
+  }
   .ch-recap-totals {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 3px;
   }
   .ch-recap-total {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    padding: 10px 18px;
-    background: var(--color-surface);
-    border-radius: var(--radius-sm);
-    min-width: 84px;
+    display: grid;
+    flex: 1 1 100px;
+    gap: 4px;
+    align-content: start;
+    padding: 14px 16px 12px;
+    background: var(--paper);
   }
   .ch-recap-total-num {
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
+    font: 650 1.75rem/1 var(--dish);
   }
   .ch-recap-total-label {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
+    color: var(--text-soft);
+    line-height: 1.25;
   }
 
-  /* Per-member effort rows (neutral single fill — no ranking color). */
-  .ch-recap-rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .ch-recap-row {
-    display: grid;
-    grid-template-columns: minmax(96px, 1fr) minmax(0, 2.4fr) minmax(72px, auto);
-    align-items: center;
-    gap: 12px;
-  }
-  .ch-recap-name {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--color-text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ch-recap-track {
-    position: relative;
-    height: 16px;
-    background: var(--color-surface);
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  .ch-recap-bar {
-    position: absolute;
-    inset: 0 auto 0 0;
-    height: 100%;
-    background: var(--color-primary);
-    border-radius: 8px;
-    transition: width 0.2s ease;
-  }
-  .ch-recap-figures {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    line-height: 1.2;
-    text-align: right;
-  }
-  .ch-recap-share {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
-  }
-  .ch-recap-points {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-  }
-  .ch-recap-empty-week {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-
-  /* Needs attention — chore-name chips. */
-  .ch-recap-attention {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .ch-recap-attention-label {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--color-text);
-  }
-  .ch-recap-chips {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .ch-recap-chip {
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-    background: var(--color-surface);
-    border: 1px dashed var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    padding: 5px 10px;
-  }
-
-  /* ── Week over week (column chart) ──────────────────────────────────────── */
-  .ch-recap-trend {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-  }
-  .ch-recap-trend-head {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .ch-recap-trend-title {
-    margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--color-text);
-  }
-  .ch-recap-trend-sub {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-  }
+  .ch-recap-rows,
+  .ch-recap-tended-list,
+  .ch-recap-moment-list,
+  .ch-recap-chips,
   .ch-recap-chart {
     list-style: none;
     margin: 0;
     padding: 0;
+  }
+  .ch-recap-rows,
+  .ch-recap-tended-list {
+    display: grid;
+    gap: 12px;
+  }
+  .ch-recap-row,
+  .ch-recap-tended-row {
+    display: grid;
+    grid-template-columns: minmax(96px, 1fr) minmax(0, 2.4fr) 96px;
+    align-items: center;
+    gap: 12px;
+  }
+  .ch-recap-tended-row {
+    grid-template-columns: minmax(96px, 1fr) minmax(0, 2.4fr) 28px;
+  }
+  .ch-recap-name {
+    min-width: 0;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .ch-recap-track {
+    position: relative;
+    height: 18px;
+    background: var(--recess);
+  }
+  .ch-recap-bar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--tally);
+    transition: width var(--glide);
+  }
+  .ch-recap-figures {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ch-recap-share {
+    font-size: 1.0625rem;
+    font-weight: 650;
+  }
+  .ch-recap-points {
+    color: var(--text-soft);
+    font-size: 0.9375rem;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .ch-recap-empty-week {
+    margin: 0;
+    color: var(--text-soft);
+    line-height: 1.45;
+  }
+  .ch-recap-attention,
+  .ch-recap-firsts {
+    display: grid;
+    gap: 8px;
+  }
+  .ch-recap-attention-label,
+  .ch-recap-firsts-label {
+    font-size: 1.0625rem;
+    font-weight: 650;
+  }
+  .ch-recap-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .ch-recap-chip {
+    padding: 9px 14px;
+    background: var(--paper);
+    line-height: 1.25;
+  }
+
+  .ch-recap-chart {
     display: flex;
     align-items: flex-end;
-    gap: 6px;
-    min-height: 140px;
+    gap: 3px;
   }
   .ch-recap-col {
     flex: 1 1 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
     min-width: 0;
   }
+  .ch-recap-col-btn {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 8px 0;
+    border: 0;
+    background: var(--paper);
+    color: var(--text-soft);
+    font: inherit;
+    cursor: pointer;
+  }
   .ch-recap-col-num {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
   .ch-recap-col-track {
@@ -571,283 +506,87 @@
     height: 96px;
   }
   .ch-recap-col-bar {
-    width: 70%;
+    width: 60%;
     max-width: 36px;
     min-height: 3px;
-    background: var(--color-line-strong);
-    border-radius: 4px 4px 0 0;
-    transition: height 0.2s ease;
-  }
-  /* The current (in-progress) week reads as the live bar. */
-  .ch-recap-col.is-current .ch-recap-col-bar {
-    background: var(--color-primary);
-  }
-  .ch-recap-col.is-current .ch-recap-col-num,
-  .ch-recap-col.is-current .ch-recap-col-label {
-    color: var(--color-text);
-    font-weight: 600;
+    background: var(--tally);
+    transition: height var(--glide);
   }
   .ch-recap-col-label {
-    font-size: 0.6875rem;
-    color: var(--color-text-muted);
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     max-width: 100%;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    text-align: center;
   }
-
-  /* The column is a selector button (Phase 15) — reset chrome, keep the flex-column layout. */
-  .ch-recap-col-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    border: none;
-    background: none;
-    padding: 4px 0;
-    margin: 0;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-  }
-  .ch-recap-col-btn:hover {
-    background: var(--color-surface);
+  @media (hover: hover) {
+    .ch-recap-col-btn:hover {
+      background: var(--recess);
+    }
   }
   .ch-recap-col.is-selected .ch-recap-col-btn {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-  }
-  .ch-recap-col.is-selected .ch-recap-col-num,
-  .ch-recap-col.is-selected .ch-recap-col-label {
-    color: var(--color-text);
+    background: var(--now);
+    color: var(--on-now);
     font-weight: 600;
   }
-
-  /* ── Phase 15 logbook sections (all share the trend section's card styling) ── */
-  .ch-recap-breakdown,
-  .ch-recap-milestones,
-  .ch-recap-moments,
-  .ch-recap-tended,
-  .ch-recap-quiet {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px;
-    background: var(--color-action-hover);
-    border-radius: var(--radius-md);
-  }
-  .ch-recap-quiet {
-    border: 1px dashed var(--color-line-strong);
+  .ch-recap-col.is-selected .ch-recap-col-bar {
+    background: var(--on-now);
   }
 
-  /* Milestones — a compact stat grid + first-time chips. */
-  .ch-recap-stat-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .ch-recap-stat {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    padding: 10px 16px;
-    background: var(--color-surface);
-    border-radius: var(--radius-sm);
-    min-width: 96px;
-    flex: 1 1 96px;
-    text-align: center;
-  }
-  .ch-recap-stat-num {
-    font-size: 1.375rem;
-    font-weight: 700;
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-  }
-  .ch-recap-stat-label {
-    font-size: 0.6875rem;
-    color: var(--color-text-muted);
-    line-height: 1.3;
-  }
-  .ch-recap-firsts {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .ch-recap-firsts-label {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--color-text);
-  }
-  .ch-recap-chip.solid {
-    background: var(--color-action-hover);
-    border: 1px solid var(--color-line-strong);
-    border-style: solid;
-    color: var(--color-text);
-  }
-
-  /* Kept moments — note/photo highlights. */
   .ch-recap-moment-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    margin-top: -8px;
   }
   .ch-recap-moment {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-left: 10px;
-    border-left: 2px solid var(--color-line);
-  }
-  .ch-recap-moment-head {
-    display: flex;
-    align-items: baseline;
     flex-wrap: wrap;
-    gap: 8px;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 10px 0;
+    line-height: 1.35;
+  }
+  .ch-recap-moment + .ch-recap-moment {
+    border-top: 1px solid var(--line);
   }
   .ch-recap-moment-chore {
-    font-size: 0.875rem;
+    font-size: 1.0625rem;
     font-weight: 500;
-    color: var(--color-text);
   }
   .ch-recap-moment-date {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
+    margin-left: auto;
+    color: var(--text-soft);
+    font-size: 0.9375rem;
   }
   .ch-recap-moment-photo {
-    font-size: 0.75rem;
-  }
-  .ch-recap-moment-note {
-    margin: 0;
-    font-size: 0.8125rem;
-    font-style: italic;
-    color: var(--color-text-muted);
-    line-height: 1.5;
-  }
-
-  /* What got tended — per-room tally rows (reuse .ch-recap-name/-track/-bar/-points). */
-  .ch-recap-tended-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .ch-recap-tended-row {
-    display: grid;
-    grid-template-columns: minmax(96px, 1fr) minmax(0, 2.4fr) minmax(36px, auto);
-    align-items: center;
-    gap: 12px;
-  }
-
-  /* Quiet corners — shared gone-quiet cards. */
-  .ch-recap-quiet-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .ch-recap-qcard {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-bottom: 12px;
-    border-bottom: 1px dotted var(--color-line);
-  }
-  .ch-recap-qcard:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-  }
-  .ch-recap-qhead {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .ch-recap-qname {
-    font-size: 0.9375rem;
-    font-weight: 500;
-    color: var(--color-text);
-  }
-  .ch-recap-pill {
-    font-size: 0.625rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    border: 1px solid var(--color-primary);
-    color: var(--color-primary);
-    border-radius: 999px;
-    padding: 2px 8px;
-  }
-  .ch-recap-pill.soft {
-    border-color: var(--color-line-strong);
-    color: var(--color-text-muted);
-  }
-  .ch-recap-qmeta {
-    margin: 0;
-    font-size: 0.75rem;
-    font-style: italic;
-    color: var(--color-text-muted);
-    line-height: 1.5;
-  }
-
-  /* ── Loading / empty / error ────────────────────────────────────────────── */
-  .ch-recap-state {
-    padding: 40px 16px;
-    text-align: center;
-    color: var(--color-text-muted);
-  }
-  .ch-recap-empty-head {
-    font-size: 1.125rem;
-    font-weight: 500;
-    color: var(--color-text);
-    margin: 0 0 4px;
-  }
-  .ch-recap-error {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    background: rgba(229, 57, 53, 0.08);
-    border-left: 4px solid var(--color-error);
-    border-radius: var(--radius-sm);
-    color: var(--color-error);
     font-size: 0.875rem;
   }
-  .ch-recap-retry {
-    font: inherit;
-    border: none;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    padding: 4px 12px;
-    background: transparent;
-    color: var(--color-error);
-    font-weight: 500;
-  }
-  .ch-recap-retry:hover {
-    background: rgba(229, 57, 53, 0.12);
+  .ch-recap-moment-note {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--text-soft);
   }
 
-  @media (max-width: 560px) {
+  @media (max-width: 559.98px) {
     .ch-recap-row {
-      grid-template-columns: 1fr;
-      gap: 6px;
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
     }
-    .ch-recap-figures {
-      flex-direction: row;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      text-align: left;
+    .ch-recap-row .ch-recap-track {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+  @media (min-width: 960px) {
+    .ch-recap:has(.ch-recap-current) {
+      display: block;
+      columns: 2;
+      column-gap: 32px;
+    }
+    .ch-recap > section {
+      break-inside: avoid;
+      margin-bottom: 32px;
+    }
+    /* The bars and the week they pick stay in one column. */
+    .ch-recap > .ch-recap-breakdown + section {
+      break-before: column;
     }
   }
 </style>

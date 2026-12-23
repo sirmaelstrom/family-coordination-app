@@ -43,6 +43,18 @@ describe('membersStore on the Resource (41337b6f slice 3)', () => {
     expect(membersStore.members).toEqual([ME, NEW]);
   });
 
+  it('a refused add says why in the form and clears on the next try', async () => {
+    vi.mocked(addMember).mockRejectedValueOnce(new ApiError(400, "That doesn't look like an email address."));
+    vi.mocked(getMembers).mockResolvedValue(list(ME));
+    expect(await membersStore.add('Grandma June')).toBe(false);
+    expect(membersStore.addError).toBe("That doesn't look like an email address.");
+    expect(showToast).not.toHaveBeenCalled();
+    vi.mocked(addMember).mockResolvedValueOnce({ member: NEW, outcome: 'created' } as never);
+    expect(await membersStore.add('new@example.test')).toBe(true);
+    expect(membersStore.addError).toBeNull();
+    await flush();
+  });
+
   it('a refused toggle toasts the server message and reconciles the list', async () => {
     vi.mocked(setWhitelist).mockRejectedValueOnce(new ApiError(409, 'You cannot disable the last active member.'));
     vi.mocked(getMembers).mockResolvedValueOnce(list(ME));

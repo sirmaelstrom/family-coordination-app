@@ -257,22 +257,30 @@ public sealed class InputValidationEndpointTests(PostgresContainerFixture postgr
 
     /// <summary>
     /// AddMember stores the email's part before the <c>@</c> as the new user's display name (200-char column), while
-    /// the email itself may be 256. Both a long local part and a long string with no <c>@</c> (the whole string becomes
-    /// the name) must be refused with a 400 before the write, not reach Postgres as a 500 (amendment 1, item 1).
+    /// the email itself may be 256. A long local part must be refused with a 400 before the write, not reach Postgres
+    /// as a 500 (amendment 1, item 1). A long string with no <c>@</c> is refused earlier, as not an address.
     /// </summary>
-    [Theory]
-    [InlineData("long-local-part")]
-    [InlineData("no-at-sign")]
-    public async Task AddMember_DerivedDisplayNameTooLong_Returns400WithMessage(string shape)
+    [Fact]
+    public async Task AddMember_DerivedDisplayNameTooLong_Returns400WithMessage()
     {
-        var email = shape == "no-at-sign"
-            ? new string('n', 201)
-            : new string('a', 201) + "@x.test";
+        var email = new string('a', 201) + "@x.test";
 
         var resp = await ClientA.PostAsJsonAsync("/api/settings/members/", new { email }, Json);
 
         var message = await AssertValidation400(resp, "200");
         message.Should().Be("The name taken from this email (the part before the @) must be 200 characters or fewer.");
+    }
+
+    /// <summary>A name typed where the email goes is refused in plain words, and nobody is added.</summary>
+    [Fact]
+    public async Task AddMember_NameInsteadOfEmail_Returns400_AndAddsNobody()
+    {
+        var resp = await ClientA.PostAsJsonAsync("/api/settings/members/", new { email = "Grandma June" }, Json);
+
+        resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var body = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        body.RootElement.GetProperty("message").GetString().Should().StartWith("That doesn't look like an email address.");
+        (await ClientA.GetStringAsync("/api/settings/members/")).Should().NotContainEquivalentOf("grandma");
     }
 
     [Fact]

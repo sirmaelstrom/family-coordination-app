@@ -1,104 +1,173 @@
 /*
- * Canonical design tokens for the de-Blazored SvelteKit shell.
- * Mirrored from the MudBlazor theme used elsewhere in the app.
- * Light mode = :root. Dark mode = html.mud-theme-dark (toggled by the pre-paint
- * script in app.html + #lib/theme.svelte.ts).
+ * Design tokens. The app is drawn in the dark first: :root is dark, and light is the change from it, applied while
+ * <html> does not carry `mud-theme-dark` (set before the first paint in app.html, then by #lib/theme.svelte.ts; the
+ * class name is read elsewhere, so it stays).
  *
- * IMPORTANT: the dark-mode selector `.mud-theme-dark` is load-bearing during
- * the strangler coexistence — the not-yet-migrated islands detect dark mode by
- * this exact class (isDarkActive() in each island main.ts). Do NOT rename it
- * until the old islands are gone (WP-12).
+ * The first block is the palette the app is drawn with. The --color-* names below it are what the older pages
+ * already use, pointed at the same palette.
+ *
+ * Two rules run through every screen.
+ *   What is happening NOW sits on --now. --brass marks the single next thing to do, once per screen.
+ *   In the dark, light is time: tonight's photo is lit, the days after it are turned down (--after), the days
+ *   before it further (--before). Nothing drawn by the interface is brighter than a lit photo.
  */
 
 :root {
-  /* brand */
-  --color-primary: rgb(46, 125, 50);
-  --color-primary-hover: rgb(36, 97, 39);
-  --color-primary-soft: rgb(58, 156, 63);
-  --color-secondary: rgb(255, 111, 0);
+  color-scheme: dark;
+
+  --ground: #111d18;
+  --paper: #182720;
+  --recess: #23352c;
+  --recess-deep: #30463b;
+  --line: #2c4037;
+  --sheet: #16241e;
+  --scrim: rgba(5, 11, 8, 0.84);
+  --text: #e6ece5;
+  --text-soft: #a4b7ac;
+  --danger: #f0a08b;
+  --on-danger: #2a0f08;
+
+  --now: #2e5043;
+  --now-raised: #375a4d;
+  --now-line: #456c5e;
+  --on-now: #f3f7f0;
+  --on-now-soft: #c4d6cb;
+  --brass: #cd9d45;
+  --brass-press: #b98b38;
+  --on-brass: #17150a;
+  /* An amount inside a sentence, and the number picked from a strip. */
+  --amount: #c9d6a4;
+  --pick: #111d18;
+  --on-pick: #f3f7f0;
+
+  /* A bar or a dot in a chart. */
+  --tally: #6b9682;
+
+  --focus: var(--brass);
+
+  --lit: brightness(1);
+  --choice: brightness(0.88);
+  --after: brightness(0.8);
+  --before: brightness(0.55) saturate(0.7);
+
+  /* Card stock for a dish with no photo: four hues at one depth, each lettered in its own tint. */
+  --card-0: #233f46;
+  --card-0-text: #cfe1e4;
+  --card-1: #3a412a;
+  --card-1-text: #e0e5bf;
+  --card-2: #4b3c25;
+  --card-2-text: #f0dfb4;
+  --card-3: #492f32;
+  --card-3-text: #f0d2cb;
+  --card-plain: #2a3a32;
+  --card-plain-text: #dbe5dc;
+
+  --shade: 0 10px 34px rgba(0, 0, 0, 0.42);
+
+  --dish: 'Literata Variable', Georgia, 'Times New Roman', serif;
+  --ui: 'Schibsted Grotesk Variable', system-ui, 'Segoe UI', sans-serif;
+
+  --dock: 64px;
+  --quick: 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  --glide: 260ms cubic-bezier(0.2, 0.75, 0.2, 1);
+
+  /* A word or a thin mark that can be pressed or is chosen. Never a fill: fills are --brass, --now and --recess. */
+  --color-primary: #9ccbb1;
+  --color-secondary: var(--brass);
 
   /* surfaces */
-  --color-surface: rgb(255, 255, 255);
-  --color-background: rgb(250, 250, 250);
-  --color-appbar: rgb(46, 125, 50);
-  --color-drawer: rgb(245, 245, 245);
+  --color-surface: var(--paper);
+  --color-background: var(--ground);
+  --color-appbar: var(--now);
+  --color-drawer: var(--ground);
 
   /* text */
-  --color-text: rgb(66, 66, 66);
-  --color-text-muted: rgba(0, 0, 0, 0.54);
-  --color-text-disabled: rgba(0, 0, 0, 0.38);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-soft);
+  --color-text-disabled: rgba(230, 236, 229, 0.4);
 
   /* structure */
-  --color-line: rgba(0, 0, 0, 0.12);
-  --color-line-strong: rgb(189, 189, 189);
-  --color-divider: rgb(224, 224, 224);
-  --color-action-hover: rgba(0, 0, 0, 0.06);
-  --color-action-disabled: rgba(0, 0, 0, 0.26);
+  --color-line: var(--line);
+  --color-line-strong: #678073;
+  --color-divider: var(--line);
+  --color-action-hover: rgba(230, 236, 229, 0.08);
+  --color-action-disabled: rgba(230, 236, 229, 0.26);
 
   /* semantic */
-  --color-success: rgb(67, 160, 71);
-  --color-error: rgb(229, 57, 53);
-  --color-warning: rgb(251, 140, 0);
-  --color-info: rgb(30, 136, 229);
+  --color-success: #7cc79d;
+  --color-error: var(--danger);
+  --color-warning: #dcae58;
+  --color-info: #8cc3dc;
 
   /* typography */
-  --font-family: Roboto, Helvetica, Arial, sans-serif;
+  --font-family: var(--ui);
 
   /* shape */
-  --radius-sm: 4px;
-  --radius-md: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
 
-  /* elevation (MudBlazor 1, 2, 4) */
-  --shadow-1:
-    0 2px 1px -1px rgba(0, 0, 0, 0.2),
-    0 1px 1px 0 rgba(0, 0, 0, 0.14),
-    0 1px 3px 0 rgba(0, 0, 0, 0.12);
-  --shadow-2:
-    0 3px 1px -2px rgba(0, 0, 0, 0.2),
-    0 2px 2px 0 rgba(0, 0, 0, 0.14),
-    0 1px 5px 0 rgba(0, 0, 0, 0.12);
-  --shadow-4:
-    0 2px 4px -1px rgba(0, 0, 0, 0.2),
-    0 4px 5px 0 rgba(0, 0, 0, 0.14),
-    0 1px 10px 0 rgba(0, 0, 0, 0.12);
 
   /* shell chrome */
-  --shell-appbar-height: 56px;
-  --shell-nav-width: 240px;
-  --shell-mobile-nav-height: 56px;
+  --shell-appbar-height: 60px;
+  --shell-mobile-nav-height: var(--dock);
 }
 
-/*
- * Dark-mode override. MudBlazor v8 + the app.html bootstrap script both toggle
- * `mud-theme-dark` on <html>. Matching the bare class (plus the legacy island
- * root) is a superset that works regardless of where the ancestor lives.
- */
-.mud-theme-dark,
-html.mud-theme-dark,
-body.mud-theme-dark,
-#shopping-list-root.sl-dark-mode {
-  --color-primary: rgb(102, 187, 106);
-  --color-primary-hover: rgb(77, 172, 82);
-  --color-primary-soft: rgb(128, 198, 132);
-  --color-secondary: rgb(255, 183, 77);
+/* Light: the same rooms by day. Photos need no turning down, and nothing large is pure white. */
+:root:not(.mud-theme-dark) {
+  color-scheme: light;
 
-  --color-surface: rgb(30, 30, 30);
-  --color-background: rgb(18, 18, 18);
-  --color-appbar: rgb(26, 26, 26);
-  --color-drawer: rgb(26, 26, 26);
+  --ground: #dde6e1;
+  --paper: #edf2ef;
+  --recess: #cfdad4;
+  --recess-deep: #bccac2;
+  --line: #bfcdc6;
+  --sheet: #e4ebe7;
+  --scrim: rgba(12, 28, 21, 0.5);
+  --text: #10291f;
+  --text-soft: #41554b;
+  --danger: #97331f;
+  --on-danger: #fdf3ef;
 
-  --color-text: rgba(255, 255, 255, 0.87);
-  --color-text-muted: rgba(255, 255, 255, 0.6);
-  --color-text-disabled: rgba(255, 255, 255, 0.2);
+  --now: #14322a;
+  --now-raised: #24473c;
+  --now-line: #36594d;
+  --on-now: #f0f5ee;
+  --on-now-soft: #b9ccc1;
+  --brass: #dcab43;
+  --brass-press: #cb9a33;
+  --on-brass: #1c1a0b;
+  --amount: #245c45;
+  --pick: #ccdba6;
+  --on-pick: #10291f;
 
-  --color-line: rgba(255, 255, 255, 0.12);
-  --color-line-strong: rgba(255, 255, 255, 0.3);
-  --color-divider: rgba(255, 255, 255, 0.12);
-  --color-action-hover: rgba(173, 173, 177, 0.06);
-  --color-action-disabled: rgba(255, 255, 255, 0.26);
+  --tally: #3f6f5b;
 
-  --color-success: rgb(102, 187, 106);
-  --color-error: rgb(239, 83, 80);
-  --color-warning: rgb(255, 167, 38);
-  --color-info: rgb(66, 165, 245);
+  --focus: #10291f;
+
+  --choice: brightness(1);
+  --after: brightness(1);
+  --before: saturate(0.6) opacity(0.75);
+
+  --card-0: #b7c6c8;
+  --card-0-text: #14292d;
+  --card-1: #c2cbac;
+  --card-1-text: #1c2b14;
+  --card-2: #d2c197;
+  --card-2-text: #2b210c;
+  --card-3: #cfbab1;
+  --card-3-text: #331a17;
+  --card-plain: #c6d2cb;
+  --card-plain-text: #10291f;
+
+  --shade: 0 10px 30px rgba(8, 28, 20, 0.2);
+
+  --color-primary: #1f5a43;
+  --color-secondary: #7d5a0c;
+  --color-text-disabled: rgba(16, 41, 31, 0.42);
+  --color-line-strong: #6f857a;
+  --color-action-hover: rgba(16, 41, 31, 0.06);
+  --color-action-disabled: rgba(16, 41, 31, 0.26);
+  --color-success: #2a6e4c;
+  --color-warning: #8a5607;
+  --color-info: #2b6480;
 }

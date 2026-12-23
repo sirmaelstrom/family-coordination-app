@@ -49,7 +49,7 @@ async function checkMilk() {
 async function failSwitchTo2() {
   nextGet = () => Promise.reject(new Error('Synthetic load failed'));
   await sl.selectList(2);
-  expect(sl.error).toBe('Synthetic load failed');
+  expect(sl.error).toBe("Couldn't load the latest list. Try again.");
   expect(sl.list?.id).toBe(1); // the old rows stay on screen
 }
 

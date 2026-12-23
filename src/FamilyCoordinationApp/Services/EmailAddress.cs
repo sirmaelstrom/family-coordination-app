@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using FamilyCoordinationApp.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,6 +8,16 @@ namespace FamilyCoordinationApp.Services;
 public static class EmailAddress
 {
     public static string Normalize(string email) => email.Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// Whether the text has an address's shape: one <c>@</c>, a dot inside the part after it, no spaces, and none of
+    /// the marks that come along when an address is pasted from a contact or a list. It catches a name typed in an
+    /// email box. It does not prove the mailbox exists.
+    /// </summary>
+    public static bool LooksLikeAddress(string email) => AddressShape.IsMatch(email.Trim());
+
+    private static readonly Regex AddressShape = new(
+        @"^[^\s@<>,;""]+@[^\s@.<>,;""]+(\.[^\s@.<>,;""]+)+\z", RegexOptions.CultureInvariant);
 
     public static void NormalizeClaims(ClaimsPrincipal principal)
     {

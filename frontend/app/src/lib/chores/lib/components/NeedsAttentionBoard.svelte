@@ -117,8 +117,8 @@
       </section>
     {/each}
   {:else}
-    <div class="ch-board-empty">
-      <p class="ch-board-empty-head">{emptyCopy.head}</p>
+    <div class="nothing">
+      <b>{emptyCopy.head}</b>
       <p>{emptyCopy.body}</p>
     </div>
   {/if}
@@ -133,7 +133,7 @@
     {#if setAsideCount > 0}
       <div class="ch-set-aside">
         <span>{setAsideCount} bigger lift{setAsideCount === 1 ? '' : 's'} set aside</span>
-        <button type="button" class="ch-set-aside-show" onclick={() => onShowSetAside?.()}>
+        <button type="button" class="b-plain" onclick={() => onShowSetAside?.()}>
           Show {setAsideCount === 1 ? 'it' : 'them'}
         </button>
       </div>
@@ -145,99 +145,63 @@
 </div>
 
 <style>
+  /* Wide: the sections stand side by side. Phones: one under the other, edge to edge. */
   .ch-board {
     display: flex;
-    flex-direction: column;
-    gap: 20px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 22px 18px;
   }
-
   .ch-section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    flex: 1 1 380px;
+    min-width: 0;
+    max-width: 640px;
   }
   .ch-section-head {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    align-items: baseline;
+    gap: 10px;
+    padding: 4px 0 8px;
   }
   .ch-section-title {
     margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--color-text-muted);
+    font-size: 1.25rem;
+    line-height: 1.2;
   }
   .ch-section-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 22px;
-    height: 22px;
-    padding: 0 7px;
-    border-radius: 11px;
-    background: var(--color-action-hover);
-    font-size: 0.75rem;
+    color: var(--text-soft);
+    font-size: 1.0625rem;
     font-weight: 600;
-    color: var(--color-text-muted);
   }
   .ch-section-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: grid;
+    gap: 3px;
   }
-
-  .ch-board-empty {
-    padding: 48px 16px;
-    text-align: center;
-    color: var(--color-text-muted);
-  }
-  .ch-board-empty-head {
-    font-size: 1.125rem;
-    font-weight: 500;
-    color: var(--color-text);
-    margin: 0 0 4px;
-  }
-
-  /* ── Fits-me escape hatch + provenance (R4′ WP-03) ──────────────────────── */
   .ch-set-aside {
+    flex: 1 0 100%;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 14px;
-    border: 1px dashed var(--color-line-strong);
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-  .ch-set-aside-show {
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--color-primary);
-    background: transparent;
-    border: none;
-    padding: 4px 6px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    white-space: nowrap;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
-  }
-  .ch-set-aside-show:hover {
-    background: var(--color-action-hover);
-  }
-  .ch-set-aside-show:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
+    gap: 14px;
+    color: var(--text-soft);
   }
   .ch-fit-note {
+    flex: 1 0 100%;
     margin: 0;
-    padding: 4px 0 0;
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-    text-align: center;
+    color: var(--text-soft);
+  }
+  @media (max-width: 959.98px) {
+    .ch-board {
+      display: block;
+    }
+    .ch-section {
+      max-width: none;
+      margin: 0 -16px 18px;
+    }
+    .ch-section-head {
+      padding: 8px 16px;
+    }
+    .ch-set-aside {
+      margin-bottom: 12px;
+    }
   }
 </style>

@@ -171,6 +171,7 @@ export interface RecipeDraftData {
   ingredients: IngredientDraftData[];
   /** The recipe's xmin token the draft's edits started from; null for a new-recipe draft or a pre-0c97a292 draft. */
   baseVersion: number | null;
+  recipeType: RecipeType | null;
 }
 
 // ── Write request (POST/PUT body — Endpoints RecipeWriteRequest) ────────────
@@ -214,6 +215,7 @@ export interface SaveDraftRequest {
   ingredients: IngredientDraftData[];
   /** The editor's xmin token when the draft was saved (null: new recipe, or no token held). Stored server-side. */
   baseVersion: number | null;
+  recipeType: RecipeType | null;
 }
 
 // ── Shell context (read from the root data-attrs) ──────────────────────────

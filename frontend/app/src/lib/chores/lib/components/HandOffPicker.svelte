@@ -5,8 +5,11 @@
   // pile ("Leave for anyone"). The parent runs the store `handOff` mutation
   // (optimistic + 409 reconcile) with the chosen target (null ⇒ pile).
   // ───────────────────────────────────────────────────────────────────────
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import type { MemberDto } from '../types';
+  import Icon from '#lib/shell/Icon.svelte';
   import MemberAvatar from '#lib/shared/MemberAvatar.svelte';
+  import Toasts from '#lib/shared/Toasts.svelte';
 
   interface Props {
     open: boolean;
@@ -42,6 +45,8 @@
 
   let pickable = $derived(members.filter((m) => m.userId !== excludeUserId));
 
+  backCloses('hand-off', () => open, () => onClose());
+
   $effect(() => {
     if (!dialogEl) return;
     if (open && !dialogEl.open) {
@@ -56,141 +61,45 @@
   }
 </script>
 
-<dialog bind:this={dialogEl} onclose={onClose} class="ch-dialog">
-  <div class="ch-dialog-body">
+<dialog bind:this={dialogEl} onclose={onClose} class="sh-dialog">
+  <div>
     <h2>{heading}</h2>
-    <p class="ch-dialog-sub">{subtitle}</p>
+    <p>{subtitle}</p>
 
-    <div class="ch-handoff-list">
+    <div class="people-rows">
       {#if !isAssign}
-        <button type="button" class="ch-handoff-row ch-handoff-pile" onclick={() => choose(null)}>
-          <span class="ch-handoff-pile-icon" aria-hidden="true">↩</span>
-          <span class="ch-handoff-name">Leave for anyone</span>
-          <span class="ch-handoff-hint">No one gets nagged</span>
+        <button type="button" onclick={() => choose(null)}>
+          <span class="anyone" aria-hidden="true"><Icon name="people" size={20} /></span>
+          <span>Leave for anyone<small>No one gets nagged</small></span>
         </button>
       {/if}
-
       {#each pickable as member (member.userId)}
-        <button type="button" class="ch-handoff-row" onclick={() => choose(member.userId)}>
+        <button type="button" onclick={() => choose(member.userId)}>
           <MemberAvatar
             name={member.displayName}
             initials={member.initials}
             pictureUrl={member.pictureUrl}
-            size={28}
+            size={36}
             relation={isAssign ? 'Assign to' : 'Hand off to'}
           />
-          <span class="ch-handoff-name">{member.displayName}</span>
+          <span>{member.displayName}</span>
         </button>
       {/each}
     </div>
 
-    <div class="ch-dialog-actions">
-      <button type="button" class="ch-btn-ghost" onclick={onClose}>Cancel</button>
-    </div>
+    <div class="ends"><button type="button" class="b-plain" onclick={onClose}>Cancel</button></div>
   </div>
+  <Toasts />
 </dialog>
 
 <style>
-  .ch-dialog {
-    position: fixed;
-    inset: 0;
-    margin: auto;
-    border: none;
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text);
-    padding: 0;
-    width: min(420px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    box-shadow: var(--shadow-4);
-  }
-  .ch-dialog::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .ch-dialog-body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 24px;
-  }
-  .ch-dialog h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  .ch-dialog-sub {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-  }
-
-  .ch-handoff-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 4px;
-  }
-  .ch-handoff-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    text-align: left;
-    font: inherit;
-    color: inherit;
-    background: transparent;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-sm);
-    padding: 10px 12px;
-    min-height: 48px;
-    cursor: pointer;
-    transition:
-      background-color 0.15s,
-      border-color 0.15s;
-  }
-  .ch-handoff-row:hover {
-    background: var(--color-action-hover);
-    border-color: var(--color-line-strong);
-  }
-  .ch-handoff-name {
-    font-weight: 500;
-    flex: 1;
-    min-width: 0;
-  }
-  .ch-handoff-hint {
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-  }
-  .ch-handoff-pile-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
+  .anyone {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
-    background: var(--color-action-hover);
-    color: var(--color-text-muted);
-    font-size: 1rem;
-  }
-
-  .ch-dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 8px;
-  }
-  .ch-btn-ghost {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    border: none;
-    cursor: pointer;
-    min-height: 40px;
-    font-weight: 500;
-    background: transparent;
-    color: var(--color-primary);
-  }
-  .ch-btn-ghost:hover {
-    background: var(--color-action-hover);
+    background: var(--paper);
+    color: var(--text-soft);
   }
 </style>

@@ -426,6 +426,7 @@ const saveDraftRequest = objectOf({
   cookTimeMinutes: nullable(num),
   ingredients: arrayOf(writeIngredient),
   baseVersion: nullable(num),
+  recipeType: nullable(recipeType),
 });
 
 // GET /draft (Fixtures/RecipeDraft/draft.json): DraftService.RecipeDraftData, the restore half of the base version.
@@ -440,6 +441,7 @@ const recipeDraft = objectOf({
   cookTimeMinutes: nullable(num),
   ingredients: arrayOf(writeIngredient),
   baseVersion: nullable(num),
+  recipeType: nullable(recipeType),
 });
 
 // ── Settings (Fixtures/Settings/{categories,members,category-write}.json) ───

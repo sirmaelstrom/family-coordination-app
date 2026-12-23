@@ -1,112 +1,97 @@
 <script lang="ts">
-  // Canonical toast region — mounted once in the shell +layout.svelte.
-  // Renders the normalised `action` from the shared toast store.
-  import { toasts, dismissToast, triggerToastAction } from './toast-store.svelte';
+  // The one message line, mounted in the shell and again inside an open sheet (a modal covers the page's own). It
+  // says the latest thing only, and any failure not yet read: a stack of old news hides what the person is working on.
+  import { dismissToast, shownToasts, triggerToastAction } from './toast-store.svelte';
 </script>
 
-<div class="sh-toast-region" role="status" aria-live="polite">
-  {#each toasts() as toast (toast.id)}
-    <div class="sh-toast sh-toast-{toast.kind}">
-      <span class="sh-toast-msg">{toast.message}</span>
-      {#if toast.action}
-        <button
-          type="button"
-          class="sh-toast-action"
-          onclick={() => triggerToastAction(toast.id)}
-        >
-          {toast.action.label}
-        </button>
+<section class="region" role="status" aria-live="polite">
+  {#each shownToasts() as t (t.id)}
+    <div class="toast" class:error={t.kind === 'error'}>
+      <span>{t.message}</span>
+      {#if t.action}
+        <button type="button" class="act" onclick={() => triggerToastAction(t.id)}>{t.action.label}</button>
       {/if}
-      <button
-        type="button"
-        class="sh-toast-close"
-        aria-label="Dismiss"
-        onclick={() => dismissToast(toast.id)}
-      >
-        ×
+      <button type="button" class="close" aria-label="Dismiss" onclick={() => dismissToast(t.id)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
       </button>
     </div>
   {/each}
-</div>
+</section>
 
 <style>
-  .sh-toast-region {
+  .region {
     position: fixed;
     left: 50%;
-    bottom: 24px;
+    bottom: calc(20px + var(--lift, 0px) + env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
     z-index: 1100;
+    display: grid;
+    gap: 6px;
+    width: max-content;
+    max-width: min(560px, calc(100vw - 20px));
     pointer-events: none;
-    max-width: min(560px, calc(100vw - 32px));
   }
-  /* Mobile: clear the bottom nav so toasts aren't hidden behind it. */
-  @media (max-width: 960px) {
-    .sh-toast-region {
-      bottom: calc(var(--shell-mobile-nav-height, 56px) + 24px + env(safe-area-inset-bottom, 0px));
-    }
-  }
-  .sh-toast {
+  .toast {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 12px 10px 16px;
-    border-radius: var(--radius-sm);
-    color: #fff;
-    background: #323232;
-    box-shadow: var(--shadow-4);
-    font-size: 0.875rem;
+    min-height: 52px;
+    padding: 0 4px 0 18px;
+    border-radius: 8px;
+    background: var(--now-raised);
+    color: var(--on-now);
+    box-shadow: var(--shade);
+    font: 500 1rem/1.3 var(--ui);
     pointer-events: auto;
-    animation: sh-toast-in 0.2s ease-out;
+    animation: in var(--glide);
   }
-  .sh-toast-success {
-    background: var(--color-success);
+  .error {
+    background: #7d2917;
+    color: #fff;
   }
-  .sh-toast-error {
-    background: var(--color-error);
-  }
-  .sh-toast-msg {
+  span {
     flex: 1;
     min-width: 0;
+    padding: 9px 8px 9px 0;
   }
-  .sh-toast-action {
+  button {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    min-width: 44px;
+    border: 0;
+    background: none;
+    color: inherit;
     font: inherit;
-    font-weight: 600;
-    background: transparent;
-    border: none;
-    color: #fff;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: 4px 8px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-  .sh-toast-action:hover {
-    background: rgba(255, 255, 255, 0.15);
-  }
-  .sh-toast-close {
-    background: transparent;
-    border: none;
-    color: rgba(255, 255, 255, 0.8);
-    font-size: 1.25rem;
-    line-height: 1;
-    padding: 0 4px;
     cursor: pointer;
   }
-  .sh-toast-close:hover {
-    color: #fff;
+  .act {
+    padding: 0 10px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
-  @keyframes sh-toast-in {
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+  @keyframes in {
     from {
+      transform: translateY(14px);
       opacity: 0;
-      transform: translateY(8px);
     }
-    to {
-      opacity: 1;
-      transform: translateY(0);
+  }
+  @media (max-width: 959.98px) {
+    .region {
+      bottom: calc(10px + var(--dock) + var(--lift, 0px) + env(safe-area-inset-bottom, 0px));
+      width: calc(100vw - 20px);
+    }
+    /* Over a sheet that starts part way down, the message goes above it, clear of what is being typed. */
+    :global(dialog:not(.full)) .region {
+      inset: calc(10px + env(safe-area-inset-top, 0px)) auto auto 50%;
     }
   }
 </style>

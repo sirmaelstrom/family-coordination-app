@@ -16,6 +16,7 @@
 // are taken straight from the server DTO. No `new Date('YYYY-MM-DD')` anywhere.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { loadProblem } from '#lib/shared/load-problem.ts';
 import type {
   ChoreBoardDto,
   ChoreDto,
@@ -211,10 +212,8 @@ class BoardStore {
     onLoadError: (e) => {
       if (e instanceof ApiError) {
         console.warn(`Failed to load chore board (HTTP ${e.status}):`, e.message);
-        this.error = "Couldn't load the chore board right now.";
-      } else {
-        this.error = e instanceof Error ? e.message : String(e);
       }
+      this.error = loadProblem(e, this.board != null, "Couldn't load the chore board right now.");
     },
     onLoadIdle: () => {
       // A FIRST load retired by a write (e.g. a default-view save during the initial load) leaves no
@@ -1086,7 +1085,7 @@ class BoardStore {
     if (this.isMultiPerson(choreId)) {
       await this.runMultiPersonMutation(choreId, call, 'That chore changed — board refreshed.');
     } else {
-      await this.runOptimistic(
+      const outcome = await this.runOptimistic(
         choreId,
         // Optimistically reflect "just completed" by stamping lastCompletedAt.
         // We do NOT recompute dueness/colorTier — the authoritative post-completion
@@ -1095,6 +1094,11 @@ class BoardStore {
         call,
         'That chore changed — board refreshed.',
       );
+      // A finished one-off is off the server's board. Left here until the next poll, its card still
+      // offers Done, and a second tap would log the chore again.
+      if (outcome === 'ok' && this.board && this.choreById(choreId)?.recurrenceMode === 'OneOff') {
+        this.board.chores = this.board.chores.filter((c) => c.id !== choreId);
+      }
     }
     // A completion shifts the distribution — invalidate the cached equity so it
     // reloads when next viewed (or now, if the equity lens is active). The

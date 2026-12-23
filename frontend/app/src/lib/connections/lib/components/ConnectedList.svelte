@@ -6,24 +6,17 @@
   import { formatConnectedDate } from '../dates';
 </script>
 
-<section class="con-card">
-  <h2 class="con-card-title">Your Connected Families</h2>
+<section class="page-part main">
+  <h2 class="part-head">Your Connected Families</h2>
 
   {#if store.connected.length === 0}
-    <p class="con-empty">
-      You haven't connected with any families yet. Create an invite code or enter one to get started.
-    </p>
+    <p class="hint">You haven't connected with any families yet. Create an invite code or enter one to get started.</p>
   {:else}
-    <ul class="con-list">
+    <ul class="flat-rows">
       {#each store.connected as family (family.householdId)}
-        <li class="con-row">
-          <div>
-            <div class="con-row-name">{family.householdName}</div>
-            <div class="con-row-date">Connected {formatConnectedDate(family.connectedAt)}</div>
-          </div>
-          <button type="button" class="con-btn-danger" onclick={() => store.askDisconnect(family)}>
-            Stop Sharing
-          </button>
+        <li class="flat-row">
+          <span class="what"><b>{family.householdName}</b><small>Connected {formatConnectedDate(family.connectedAt)}</small></span>
+          <button type="button" class="b-text danger" onclick={() => store.askDisconnect(family)}>Stop Sharing</button>
         </li>
       {/each}
     </ul>

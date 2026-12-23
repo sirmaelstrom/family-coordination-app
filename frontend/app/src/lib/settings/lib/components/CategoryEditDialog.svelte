@@ -2,7 +2,9 @@
   // In-island edit dialog — replaces the Blazor CategoryEditDialog MudDialog.
   // Parity: plain freeform name + emoji text fields + a color input (the emoji is
   // freeform text today, e.g. "meat_on_bone"; no emoji picker — that'd be new UX).
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import type { CategoryDto, CategoryWriteRequest } from '../types';
+  import Toasts from '#lib/shared/Toasts.svelte';
 
   interface Props {
     open: boolean;
@@ -29,6 +31,8 @@
     }
   });
 
+  backCloses('edit-category', () => open, () => onCancel());
+
   $effect(() => {
     if (!dialogEl) return;
     if (open && !dialogEl.open) dialogEl.showModal();
@@ -41,117 +45,32 @@
   }
 </script>
 
-<dialog bind:this={dialogEl} onclose={onCancel} class="rc-confirm">
+<dialog bind:this={dialogEl} onclose={onCancel} class="sh-dialog">
   {#if open}
-    <div class="rc-confirm-body">
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
       <h2>Edit Category</h2>
-      <label class="set-field">
+      <label class="field">
         <span>Name</span>
-        <input type="text" bind:value={name} class="set-input" />
+        <input type="text" bind:value={name} />
       </label>
-      <label class="set-field">
+      <label class="field">
         <span>Emoji</span>
-        <input type="text" bind:value={iconEmoji} class="set-input" placeholder="e.g., 🥩" />
+        <input type="text" bind:value={iconEmoji} placeholder="e.g., 🥩" />
       </label>
-      <label class="set-field">
+      <label class="field">
         <span>Color</span>
-        <input type="color" bind:value={color} class="set-color" />
+        <input class="color-well" type="color" bind:value={color} />
       </label>
-      <div class="rc-confirm-actions">
-        <button type="button" class="rc-btn-ghost" onclick={onCancel}>Cancel</button>
-        <button type="button" class="rc-btn-primary" onclick={save} disabled={!name.trim()}>Save</button>
+      <div class="ends">
+        <button type="button" class="b-plain" onclick={onCancel}>Cancel</button>
+        <button type="submit" class="b-now" disabled={!name.trim()}>Save</button>
       </div>
-    </div>
+    </form>
   {/if}
+  <Toasts />
 </dialog>
-
-<style>
-  .rc-confirm[open] {
-    position: fixed;
-    inset: 0;
-    margin: auto;
-    border: none;
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text);
-    padding: 0;
-    width: min(420px, calc(100vw - 32px));
-    box-shadow: var(--shadow-4);
-  }
-  .rc-confirm::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .rc-confirm-body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 24px;
-  }
-  .rc-confirm h2 {
-    margin: 0 0 4px;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  .set-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-  .set-input {
-    font: inherit;
-    padding: 10px 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-line-strong);
-    background: var(--color-surface);
-    color: var(--color-text);
-  }
-  .set-input:focus {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-  }
-  .set-color {
-    width: 64px;
-    height: 40px;
-    padding: 2px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    cursor: pointer;
-  }
-  .rc-confirm-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 8px;
-  }
-  .rc-btn-ghost,
-  .rc-btn-primary {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    border: none;
-    cursor: pointer;
-    min-height: 40px;
-    font-weight: 500;
-  }
-  .rc-btn-ghost {
-    background: transparent;
-    color: var(--color-text-muted);
-  }
-  .rc-btn-ghost:hover {
-    background: var(--color-action-hover);
-  }
-  .rc-btn-primary {
-    background: var(--color-primary);
-    color: #fff;
-  }
-  .rc-btn-primary:hover {
-    background: var(--color-primary-hover);
-  }
-  .rc-btn-primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-</style>

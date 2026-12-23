@@ -3,10 +3,10 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import type { MealPlanEntryDto, MealType, ShellContext } from './lib/types';
+  import type { ShellContext } from './lib/types';
   import { mealPlanStore } from './lib/state.svelte';
   import { startLiveness, type LivenessHandle } from '#lib/liveness.ts';
-  import { weekdayShort, monthDay } from './lib/dates';
+  import { mondayOf, weekDays } from './lib/dates';
   import { TodayClock } from './lib/today.svelte';
   import {
     parsePlanLocation,
@@ -17,32 +17,21 @@
     type PlanLocation,
     type PlanView,
   } from './lib/view';
-  import { parseServingsInput } from './lib/servings';
-  import PlanNav from './lib/components/PlanNav.svelte';
-  import CalendarGrid from './lib/components/CalendarGrid.svelte';
-  import DayList from './lib/components/DayList.svelte';
-  import DayView from './lib/components/DayView.svelte';
-  import RecipePickerSheet, { type PickerResult } from './lib/components/RecipePickerSheet.svelte';
-  import RecipeDetailSheet from './lib/components/RecipeDetailSheet.svelte';
-  import ConfirmDialog from '#lib/shared/ConfirmDialog.svelte';
-  import PromptDialog from '#lib/shared/PromptDialog.svelte';
-  import { showToast } from '#lib/shared/toast-store.svelte.ts';
+  import { cookbook } from './lib/cookbook.svelte';
+  import { planner } from './lib/planner.svelte';
+  import { makeList } from './lib/make-list';
+  import { rows, wall } from './lib/week-views';
+  import { pulse } from '#lib/shell/pulse.svelte.ts';
+  import PlanBar from './lib/components/PlanBar.svelte';
+  import WeekDeck from './lib/components/WeekDeck.svelte';
+  import DayStrip from './lib/components/DayStrip.svelte';
+  import MealSheet from './lib/components/MealSheet.svelte';
+  import Picker from './lib/components/Picker.svelte';
 
-  // ───────────────────────────────────────────────────────────────────────
-  // Root of the meal-plan surface. The URL says where we are looking
-  // (lib/view.ts: `?view=day&date=…`), the store holds the week containing
-  // that date, and we render PlanNav + either DayView (one day, full width) or
-  // the week (CalendarGrid on md+ / DayList on sm-). Every slot is a
-  // client-side grouping of the one week payload (the store's per-slot zones),
-  // so day view needs no API of its own.
-  //
-  // Bare `/meal-plan` is today in the screen's default view: week on md+, DAY
-  // on a phone, where the week list leaves a recipe name a few characters.
-  // Every other URL names its view, so links mean the same on every screen.
-  // Move / servings / remove send the entry's xmin token and 409 on a stale one; add creates the row
-  // so it has none. On any 4xx the store reconciles.
-  // No `new Date('YYYY-MM-DD')` anywhere — week stepping goes through dates.ts.
-  // ───────────────────────────────────────────────────────────────────────
+  // The weekly plan. The URL says where we are looking (lib/view.ts: `?view=day&date=…`), the store holds the week
+  // that date is in, and everything drawn is that one week's payload. A phone shows one day, with its neighbours at
+  // the edges and the week underneath, or the whole week as rows. A desktop shows the week with that day opened wide,
+  // so there both views are one. What a person does to the plan is in lib/planner.svelte.ts.
 
   interface Props {
     ctx: ShellContext;
@@ -52,10 +41,7 @@
 
   const store = mealPlanStore;
 
-  // Responsive split mirrors the Blazor MudHidden breakpoint (Sm = 960px). We
-  // watch matchMedia rather than relying on CSS alone so we only mount one tree.
-  // Read synchronously (SPA, no SSR) so the first render already has the right
-  // default view — no week-then-day flash on a phone.
+  // Read synchronously (SPA, no SSR) so the first render already has the right view.
   const DESKTOP_QUERY = '(min-width: 960px)';
   let isDesktop = $state(window.matchMedia(DESKTOP_QUERY).matches);
   let mediaQuery: MediaQueryList | null = null;
@@ -64,31 +50,24 @@
   }
 
   // ── Location (URL-owned) ──────────────────────────────────────────────────
-  // Read straight from the URL; every navigation below is a goto() to the same
-  // route with a new query, so back/forward and reload all land where the URL says.
   let defaultView = $derived<PlanView>(isDesktop ? 'week' : 'day');
-  // Today is reactive (lib/today.svelte.ts): it moves at midnight and when the page wakes, so the Today
-  // chip, Jump to Today and the week views' today marks (all handed `clock.value`) leave yesterday when
-  // the day ends. The WEEK on screen never moves by itself: a bare `/meal-plan` reads its day once per
-  // navigation (`clock.linkDay(page.url)`), and a URL that names its date stays on that date. So after
-  // midnight the page stays where the member left it, with Jump to Today enabled, and only the member
-  // (a click, a link, Back/Forward, a reload) changes the week. Nothing open (a sheet, a dialog, the
-  // picker, a drag) can have its week change under it (design note fca-175-no-switch-2026-11-20).
+  // Today is reactive (lib/today.svelte.ts): it moves at midnight and when the page wakes. The WEEK on screen never
+  // moves by itself: a bare `/meal-plan` reads its day once per navigation (`clock.linkDay(page.url)`), and a URL
+  // that names its date stays on that date. So nothing open can have its week change under it (design note
+  // fca-175-no-switch-2026-11-20).
   const clock = new TodayClock();
   let loc = $derived(parsePlanLocation(page.url.searchParams, clock.linkDay(page.url), defaultView));
   /** True only when the URL's week, the store's week and the board in hand agree (the render gate). */
   let boardForWeek = $derived(boardIsForWeek(store.board, store.weekStart, planWeek(loc)));
 
+  /** The day nearest the middle of the phone's deck while it is moving; the URL follows when it stops. */
+  let near = $state<string | null>(null);
+  const inView = $derived(near && mondayOf(near) === planWeek(loc) ? near : loc.date);
+
   /**
-   * Go to a location. Switching view pushes history (Back returns to the week);
-   * stepping prev/next/today replaces it, so Back isn't a day-by-day replay.
-   *
-   * Kit 3's one `reset` flag moves scroll AND focus, and it also decides whether
-   * Back restores the scroll. A step keeps both (`reset: false`). A view switch
-   * resets, so the day opens at its top (a header tapped far down the phone week
-   * list would otherwise land mid-day) and Back returns to the week where it was.
-   * Then focus goes back to the control that had it (the Week/Day toggle stays
-   * mounted), so a keyboard user isn't thrown to the top of the page.
+   * Go to a location. Switching view pushes history (Back returns to the week); stepping replaces it, so Back isn't
+   * a day-by-day replay. A step keeps scroll and focus; a view switch resets, then gives focus back to the control
+   * that had it.
    */
   async function go(next: PlanLocation, opts: { replace: boolean }): Promise<void> {
     const focused = document.activeElement;
@@ -101,8 +80,8 @@
     }
   }
 
-  function openDay(date: string): void {
-    void go({ view: 'day', date }, { replace: false });
+  function show(date: string): void {
+    if (date !== loc.date) void go({ view: loc.view, date }, { replace: true });
   }
 
   function jumpToToday(): void {
@@ -110,149 +89,31 @@
     void go({ view: loc.view, date: clock.value }, { replace: true });
   }
 
+  /** A week either way. Coming back to this week lands on today, not on the same weekday. */
+  function stepWeek(dir: -1 | 1): void {
+    const next = stepPlan({ view: 'week', date: loc.date }, dir).date;
+    show(mondayOf(next) === mondayOf(clock.value) ? clock.value : mondayOf(next));
+  }
+
+  const meals = $derived(store.weekMealRows().filter((m) => m !== 'dinner'));
+  const emptyWeek = $derived(boardForWeek && store.board?.entries.length === 0);
+
   let liveness: LivenessHandle | null = null;
   let stopClock: (() => void) | null = null;
-
-  // ── Picker (add) state ────────────────────────────────────────────────────
-  let pickerOpen = $state(false);
-  let pickerSlot = $state<{ date: string; mealType: MealType } | null>(null);
-  let pickerSlotLabel = $derived(
-    pickerSlot
-      ? `${weekdayShort(pickerSlot.date)} ${monthDay(pickerSlot.date)} — ${mealLabel(pickerSlot.mealType)}`
-      : '',
-  );
-
-  // ── Detail / custom-meal view state ───────────────────────────────────────
-  let detailOpen = $state(false);
-  let detailMode = $state<'recipe' | 'custom'>('recipe');
-  let detailRecipeId = $state<number | null>(null);
-  let detailRecipeName = $state('');
-  let detailCustomEntry = $state<MealPlanEntryDto | null>(null);
-
-  // ── Remove-confirm state ──────────────────────────────────────────────────
-  let confirmOpen = $state(false);
-  let confirmEntry = $state<MealPlanEntryDto | null>(null);
-  let confirmMessage = $derived(
-    confirmEntry ? `Remove this meal from ${monthDay(confirmEntry.date)}?` : '',
-  );
-
-  // ── Servings-override state ───────────────────────────────────────────────
-  let servingsOpen = $state(false);
-  let servingsEntry = $state<MealPlanEntryDto | null>(null);
-  let servingsLabel = $derived(
-    servingsEntry?.recipe?.servings != null && servingsEntry.recipe.servings > 0
-      ? `Cooking for how many? (the recipe serves ${servingsEntry.recipe.servings}) — blank to cook it as written`
-      : servingsEntry?.recipe
-        ? "Cooking for how many? (this recipe doesn't list servings, so ingredient amounts won't scale) — blank to clear it"
-        : 'Cooking for how many?',
-  );
-
-  function mealLabel(m: MealType): string {
-    return m.charAt(0).toUpperCase() + m.slice(1);
-  }
 
   async function loadBoard(): Promise<void> {
     await store.loadBoard();
   }
 
-  // ── Slot handlers ──────────────────────────────────────────────────────────
-  function handleSlotAdd(date: string, mealType: MealType): void {
-    pickerSlot = { date, mealType };
-    pickerOpen = true;
-  }
-
-  async function handlePickerConfirm(result: PickerResult): Promise<void> {
-    const slot = pickerSlot;
-    if (!slot) return;
-    pickerOpen = false;
-    pickerSlot = null;
-    await store.addEntry({
-      date: slot.date,
-      mealType: slot.mealType,
-      recipeId: result.recipeId ?? null,
-      customMealName: result.customMealName ?? null,
-      notes: result.notes ?? null,
-    });
-  }
-
-  function handleViewRecipe(entry: MealPlanEntryDto): void {
-    if (!entry.recipe) return;
-    detailMode = 'recipe';
-    detailRecipeId = entry.recipe.recipeId;
-    detailRecipeName = entry.recipe.name;
-    detailCustomEntry = null;
-    detailOpen = true;
-  }
-
-  function handleViewCustom(entry: MealPlanEntryDto): void {
-    detailMode = 'custom';
-    detailCustomEntry = entry;
-    detailRecipeId = null;
-    detailOpen = true;
-  }
-
-  function handleRemove(entry: MealPlanEntryDto): void {
-    confirmEntry = entry;
-    confirmOpen = true;
-  }
-
-  async function handleConfirmRemove(): Promise<void> {
-    const entry = confirmEntry;
-    confirmOpen = false;
-    confirmEntry = null;
-    if (entry) await store.removeEntry(entry.mealPlanId, entry.entryId, entry.version);
-  }
-
-  function handleSetServings(entry: MealPlanEntryDto): void {
-    servingsEntry = entry;
-    servingsOpen = true;
-  }
-
-  /**
-   * Blank clears the override (back to the recipe as written) — which is why the dialog is opened with
-   * `allowEmpty`. Parsing lives in lib/servings.ts so the empty case is testable; the server validates
-   * independently.
-   */
-  async function handleSubmitServings(value: string): Promise<void> {
-    const entry = servingsEntry;
-    if (!entry) return;
-
-    const parsed = parseServingsInput(value);
-    if (!parsed.ok) {
-      showToast({ message: parsed.message, kind: 'error' });
-      return;
-    }
-
-    servingsOpen = false;
-    servingsEntry = null;
-    await store.setEntryServings(entry.mealPlanId, entry.entryId, parsed.servings, entry.version);
-  }
-
-  // Rebuild the per-slot dnd zones whenever the board data or week changes —
-  // but NEVER mid-drag: while `dragActive`, the store's consider/finalize
-  // handlers own the zones, and a rebuild would re-bucket the dragged node and
-  // abort a cross-slot drop (the shopping-list lesson). On finalize the store
-  // applies the optimistic move to `board.entries` BEFORE releasing the gate,
-  // so this fires once and reconciles from the final state. $effect.pre so the
-  // zones exist in the same frame the board arrives (no empty flash).
-  $effect.pre(() => {
-    if (store.dragActive) return;
-    store.rebuildZones();
-  });
-
   $effect(() => {
-    // One-time mount setup. MUST run exactly once — `loadBoard()` synchronously
-    // reads `store.board`/`store.weekStart` (the spinner-on-first-load check), and
-    // its async `setBoard` REWRITES them, so WITHOUT untrack the effect would
-    // subscribe to the very state it updates → an infinite fetch→setBoard→re-run
-    // loop (~tens of req/s). `untrack` gives the body no reactive deps, so it runs
-    // once; liveness + the matchMedia listener drive all later refreshes.
+    // One-time mount setup. MUST run exactly once: `loadBoard()` synchronously reads state its own result rewrites,
+    // so without untrack the effect would subscribe to what it updates and refetch for ever.
     untrack(() => {
       store.init(ctx);
       store.setRefresh(loadBoard);
 
       // The store outlives the route (module singleton): if it still holds another week from an
-      // earlier visit, drop that board so the first paint is the spinner, not last visit's week.
+      // earlier visit, drop that board so the first paint is the loading state, not last visit's week.
       const monday = planWeek(loc);
       if (store.weekStart !== monday) {
         store.weekStart = monday;
@@ -263,11 +124,9 @@
       syncMedia();
       mediaQuery.addEventListener('change', syncMedia);
 
-      loadBoard();
-      // Liveness: ~20s poll while visible + immediate refetch on refocus; pauses
-      // while hidden. NOT Blazor DataNotifier/PollingService (MN2).
-      // Each tick also re-reads the day: a phone that slept through midnight ran no
-      // timer, and the tick on re-show is the first code to run when it wakes.
+      void loadBoard();
+      // Each tick also re-reads the day: a phone that slept through midnight ran no timer, and the tick on re-show
+      // is the first code to run when it wakes.
       stopClock = clock.start();
       liveness = startLiveness(() => {
         clock.sync();
@@ -282,191 +141,174 @@
       liveness = null;
       mediaQuery?.removeEventListener('change', syncMedia);
       mediaQuery = null;
+      planner.picking = null;
+      planner.editing = null;
     };
   });
 
-  // The URL moved to a date in another week (prev/next, Jump to Today, a header click near a week
-  // edge, back/forward): load that week. Declared after the mount effect, so on mount it finds the
-  // week already set and does nothing. Reads the store untracked: it reacts to the URL only.
+  // The URL moved to a date in another week: load that week. Declared after the mount effect, so on mount it finds
+  // the week already set and does nothing. Reads the store untracked: it reacts to the URL only.
+  const weekInUrl = $derived(planWeek(loc));
   $effect(() => {
-    const monday = planWeek(loc);
+    const monday = weekInUrl;
     untrack(() => {
       if (store.weekStart !== monday) void store.changeWeek(monday);
     });
   });
+
+  // Suggestions take four reads, so they wait for an empty night in view, or a sheet that leads to the picker.
+  const suggesting = $derived(
+    planner.picking != null ||
+      planner.editing != null ||
+      (boardForWeek && (isDesktop || loc.view === 'day') && planner.at({ date: inView, meal: 'dinner' }).length === 0),
+  );
+  $effect(() => {
+    const monday = weekInUrl;
+    if (suggesting) untrack(() => void cookbook.load(monday));
+  });
+
+  $effect(() => {
+    void loc.date;
+    near = null;
+  });
+
+  // Dishes with no photo are drawn as a menu card, which lists what is in them.
+  $effect(() => {
+    if (!store.board) return;
+    cookbook.fetchContents(
+      store.board.entries.flatMap((e) => (e.recipe?.recipeType === 'main' && !e.recipe.imagePath && e.mealType === 'dinner' ? [e.recipe.recipeId] : [])),
+    );
+    pulse.sawBoard(store.board);
+  });
+
+  const days = $derived(weekDays(planWeek(loc)));
+
+  // On a phone the week's rows follow once the day is drawn, so they are there before the first tap on Week.
+  const week = $derived(isDesktop ? wall : rows);
+  const wantsWeek = $derived(isDesktop || loc.view === 'week');
+  $effect(() => {
+    if (wantsWeek || boardForWeek) void week.load();
+  });
 </script>
 
-<div class="mp-container">
-  <header class="mp-header">
-    <h1 class="mp-title">Meal Plan</h1>
-    <span class="mp-user">{ctx.userName}</span>
-  </header>
+<svelte:head><title>Meal plan</title></svelte:head>
 
-  <PlanNav
+<div class="plan" class:phone={!isDesktop} class:rows={!isDesktop && loc.view === 'week'}>
+  <PlanBar
     view={loc.view}
     date={loc.date}
     today={clock.value}
-    onPrev={() => go(stepPlan(loc, -1), { replace: true })}
-    onNext={() => go(stepPlan(loc, 1), { replace: true })}
+    phone={!isDesktop}
+    listing={planner.listing}
+    onStep={stepWeek}
     onToday={jumpToToday}
-    onViewChange={(view) => go({ view, date: loc.date }, { replace: false })}
+    onViewChange={(view) => view !== loc.view && go({ view, date: loc.date }, { replace: false })}
+    onMakeList={() => makeList(planWeek(loc), clock.value)}
   />
 
   {#if store.error}
-    <div class="mp-inline-error" role="alert">
+    <div class="problem" role="alert">
       <span>{store.error}</span>
-      <button type="button" class="mp-retry" onclick={loadBoard}>Retry</button>
+      <button type="button" class="b-text" onclick={loadBoard}>Retry</button>
     </div>
   {/if}
 
   <!--
-    Slots render only from a board FOR the week on screen: the URL's week, the store's week and the
-    board must agree (boardIsForWeek). changeWeek moves weekStart at once and keeps the old board until
-    the new one arrives, so rendering "any board" showed the new week's days as empty, clickable slots
-    backed by the old week, and kept showing them if the fetch failed. The store follows the URL one
-    effect late, so the URL's week is part of the gate too: the template is right on its own, before
-    that effect runs. Anything else means a fetch is in flight (loading text) or failed (the error
-    banner's Retry above).
+    Days render only from a board FOR the week on screen: the URL's week, the store's week and the board must agree
+    (boardIsForWeek). Otherwise the new week's days would show as empty and fillable while backed by the old week.
   -->
-  {#if boardForWeek}
-    {#if loc.view === 'day'}
-      <DayView
-        date={loc.date}
-        onSlotAdd={handleSlotAdd}
-        onRemove={handleRemove}
-        onSetServings={handleSetServings}
-        onViewRecipe={handleViewRecipe}
-        onViewCustom={handleViewCustom}
-      />
-    {:else if isDesktop}
-      <CalendarGrid
-        weekStart={store.weekStart}
-        today={clock.value}
-        onSlotAdd={handleSlotAdd}
-        onRemove={handleRemove}
-        onSetServings={handleSetServings}
-        onViewRecipe={handleViewRecipe}
-        onViewCustom={handleViewCustom}
-        onOpenDay={openDay}
-      />
-    {:else}
-      <DayList
-        weekStart={store.weekStart}
-        today={clock.value}
-        onSlotAdd={handleSlotAdd}
-        onRemove={handleRemove}
-        onSetServings={handleSetServings}
-        onViewRecipe={handleViewRecipe}
-        onViewCustom={handleViewCustom}
-        onOpenDay={openDay}
-      />
+  {#if boardForWeek && (week.view || !wantsWeek)}
+    {#if emptyWeek}
+      <p class="empty"><b>No meals planned</b> <span>Start with dinner on any day below.</span></p>
     {/if}
-  {:else if store.error}
-    <!-- Nothing to show for this week; the error banner above carries Retry. -->
-  {:else if store.loading || store.board}
-    <div class="mp-loading">Loading the meal plan…</div>
-  {:else}
-    <div class="mp-empty">No meal plan data.</div>
+    <div class="days">
+      {#if isDesktop && wall.view}
+        <wall.view weekStart={store.weekStart} date={loc.date} today={clock.value} {meals} onSelect={show} />
+      {:else if loc.view === 'week' && rows.view}
+        <rows.view weekStart={store.weekStart} today={clock.value} onOpenDay={(date) => go({ view: 'day', date }, { replace: false })} />
+      {:else}
+        <WeekDeck
+          weekStart={store.weekStart}
+          date={loc.date}
+          today={clock.value}
+          {meals}
+          onNear={(date) => (near = date)}
+          onSettle={show}
+        />
+      {/if}
+    </div>
+    {#if !isDesktop}
+      <div class="under">
+        {#if loc.view === 'day'}
+          <DayStrip {days} selected={inView} today={clock.value} onPick={show} />
+        {:else}
+          <button type="button" class="b-plain" disabled={planner.listing} onclick={() => makeList(planWeek(loc), clock.value)}>Make shopping list</button>
+        {/if}
+      </div>
+    {/if}
+  {:else if boardForWeek && week.failed}
+    <div class="problem" role="alert">
+      <span>Couldn't load the meal plan right now.</span>
+      <button type="button" class="b-text" onclick={() => location.reload()}>Retry</button>
+    </div>
+  {:else if !store.error && (store.loading || store.board)}
+    <p class="waiting">Loading the meal plan…</p>
+  {:else if !store.error}
+    <p class="waiting">No meal plan data.</p>
   {/if}
 </div>
 
-<RecipePickerSheet
-  open={pickerOpen}
-  slotLabel={pickerSlotLabel}
-  onClose={() => {
-    pickerOpen = false;
-    pickerSlot = null;
-  }}
-  onConfirm={handlePickerConfirm}
-/>
-
-<RecipeDetailSheet
-  open={detailOpen}
-  mode={detailMode}
-  recipeId={detailRecipeId}
-  recipeName={detailRecipeName}
-  customEntry={detailCustomEntry}
-  onClose={() => (detailOpen = false)}
-/>
-
-<ConfirmDialog
-  open={confirmOpen}
-  title="Remove Meal"
-  message={confirmMessage}
-  onCancel={() => {
-    confirmOpen = false;
-    confirmEntry = null;
-  }}
-  onConfirm={handleConfirmRemove}
-/>
-
-<PromptDialog
-  open={servingsOpen}
-  title="Servings"
-  label={servingsLabel}
-  initial={servingsEntry?.servings != null ? String(servingsEntry.servings) : ''}
-  confirmLabel="Save"
-  allowEmpty
-  onClose={() => {
-    servingsOpen = false;
-    servingsEntry = null;
-  }}
-  onSubmit={handleSubmitServings}
-/>
+<MealSheet {days} today={clock.value} onMoved={show} />
+<Picker {days} today={clock.value} onClose={() => (planner.picking = null)} />
 
 <style>
-  .mp-container {
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 24px 16px 96px;
-  }
-  .mp-header {
+  .plan {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 16px;
+    flex-direction: column;
+    height: calc(100dvh - var(--shell-appbar-height));
+    min-height: 640px;
+    padding: 6px 24px 20px;
   }
-  .mp-title {
+  .plan.phone {
+    height: calc(100dvh - var(--dock) - env(safe-area-inset-bottom, 0px));
+    min-height: 500px;
+    padding: 0;
+  }
+  /* The week's rows fill the screen, or go on past it and the page scrolls. */
+  .plan.rows {
+    height: auto;
+    min-height: calc(100dvh - var(--dock) - env(safe-area-inset-bottom, 0px));
+  }
+  .rows .days {
+    display: grid;
+    min-height: auto;
+  }
+  .days {
+    flex: 1;
+    min-height: 0;
+  }
+  .under {
+    flex: none;
+    padding: 5px 0;
+  }
+  .under .b-plain {
+    display: flex;
+    width: calc(100% - 32px);
+    margin: 5px 16px;
+  }
+  .problem {
+    margin-bottom: 8px;
+  }
+  .empty,
+  .waiting {
     margin: 0;
-    font-size: 2.125rem;
-    font-weight: 400;
-    color: var(--color-text);
+    padding: 2px 16px 12px;
   }
-  .mp-user {
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
+  .phone .empty span {
+    display: block;
   }
-  .mp-loading,
-  .mp-empty {
-    padding: 48px 16px;
-    text-align: center;
-    color: var(--color-text-muted);
-  }
-  .mp-inline-error {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    margin-bottom: 16px;
-    background: rgba(229, 57, 53, 0.08);
-    border-left: 4px solid var(--color-error);
-    border-radius: var(--radius-sm);
-    color: var(--color-error);
-    font-size: 0.875rem;
-  }
-  .mp-retry {
-    font: inherit;
-    border: none;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    padding: 4px 12px;
-    background: transparent;
-    color: var(--color-error);
-    font-weight: 500;
-  }
-  .mp-retry:hover {
-    background: rgba(229, 57, 53, 0.12);
+  .plan:not(.phone) :is(.empty, .waiting) {
+    padding: 4px 0 8px;
+    font-size: 1.0625rem;
   }
 </style>

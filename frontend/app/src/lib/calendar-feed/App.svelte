@@ -5,6 +5,7 @@
   // one is active. Fronts /api/meal-plan/calendar-token (fca#114). A second card does the
   // same for the member's chores feed (/api/chores/calendar-token, quest 3bdbcab7). Loads each status ONCE;
   // no polling (a settings surface, parity with the connections island).
+  import PageHead from '#lib/shell/PageHead.svelte';
   import { untrack } from 'svelte';
   import type { ShellContext } from './lib/types';
   import { feedStore as store, choresFeedStore as chores, type FeedStore } from './lib/feedStore.svelte';
@@ -50,11 +51,11 @@
 
 {#snippet feedBody(s: FeedStore, kind: FeedKind)}
   {#if !s.loaded && s.loading}
-    <p class="cal-loading">Loading…</p>
+    <p class="waiting">Loading…</p>
   {:else if !s.loaded && s.error}
-    <div class="cal-inline-error" role="alert">
-      <span>{s.error}</span>
-      <button type="button" class="cal-btn-outline" onclick={() => void s.load()}>Retry</button>
+    <div class="problem" role="alert">
+      {s.error}
+      <button type="button" class="b-text" onclick={() => void s.load()}>Retry</button>
     </div>
   {:else}
     {@render feedControls(s, kind)}
@@ -62,35 +63,35 @@
 {/snippet}
 
 {#snippet feedControls(s: FeedStore, kind: FeedKind)}
-  <p class="cal-status" data-phase={s.phase.kind}>{statusLine(s.phase, kind)}</p>
-  {#if s.phase.kind !== 'none' && s.phase.createdAt}
-    <p class="cal-created">{describeCreatedAt(s.phase.createdAt)}</p>
-  {/if}
+  <p class="state" data-phase={s.phase.kind}>
+    {statusLine(s.phase, kind)}
+    {#if s.phase.kind !== 'none' && s.phase.createdAt}<small>{describeCreatedAt(s.phase.createdAt)}</small>{/if}
+  </p>
 
   {#if s.url}
-    <div class="cal-reveal">
-      <input class="cal-url" type="text" readonly value={s.url} aria-label={kind === 'chores' ? 'Chores subscription link' : 'Meal plan subscription link'} onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
-      <button type="button" class="cal-btn-primary" onclick={() => void s.copyUrl()}>Copy link</button>
+    <div class="entry-line">
+      <input class="entry" type="text" readonly value={s.url} aria-label={kind === 'chores' ? 'Chores subscription link' : 'Meal plan subscription link'} onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
+      <button type="button" class="b-now" onclick={() => void s.copyUrl()}>Copy link</button>
     </div>
   {/if}
 
-  <div class="cal-actions">
-    <button type="button" class={s.url ? 'cal-btn-outline' : 'cal-btn-primary'} disabled={s.busy} onclick={() => onPrimary(s)}>
+  <div class="acts">
+    <button type="button" class="b-plain" disabled={s.busy} onclick={() => onPrimary(s)}>
       {primaryActionLabel(s.phase)}
     </button>
     {#if s.phase.kind !== 'none'}
-      <button type="button" class="cal-btn-danger" disabled={s.busy} onclick={() => (s.confirm = 'revoke')}>Revoke link</button>
+      <button type="button" class="b-text danger" disabled={s.busy} onclick={() => (s.confirm = 'revoke')}>Revoke link</button>
     {/if}
   </div>
 {/snippet}
 
-<div class="cal-page">
-  <h1 class="cal-title">Calendar Feed</h1>
+<PageHead title="Calendar Feed" />
 
+<div class="feeds">
   <!-- Each card has its own loading/error boundary: one feed's failed status load must not hide the other's controls. -->
-  <section class="cal-card" data-testid="cal-meal-feed">
-    <h2 class="cal-card-title">Subscribe to the meal plan</h2>
-    <p class="cal-card-sub">
+  <section class="page-part" data-testid="cal-meal-feed">
+    <h2 class="part-head">Subscribe to the meal plan</h2>
+    <p class="hint">
       Add the household meal plan to your phone or calendar app. It shows the current week and the next three,
       one all-day event per meal, and updates on its own. The link is yours: every member has their own, and
       rotating or revoking yours does not affect anyone else's.
@@ -98,9 +99,9 @@
     {@render feedBody(store, 'meal')}
   </section>
 
-  <section class="cal-card" data-testid="cal-chores-feed">
-    <h2 class="cal-card-title">Subscribe to your chores</h2>
-    <p class="cal-card-sub">
+  <section class="page-part" data-testid="cal-chores-feed">
+    <h2 class="part-head">Subscribe to your chores</h2>
+    <p class="hint">
       Add the chores assigned to you, or that you claimed, to your calendar: one all-day event per chore on the day
       it is next due. An overdue chore shows on today. A chore that repeats some days after it was last done moves
       when it is done again. Your calendar app refreshes on its own schedule, so it can be up to a day behind the app.
@@ -109,23 +110,23 @@
   </section>
 
   {#if sharedLine}
-    <section class="cal-card" data-testid="cal-shared-link">
-      <h2 class="cal-card-title">Older shared link</h2>
-      <p class="cal-status">{sharedLine}</p>
-      {#if store.shared.createdAt}
-        <p class="cal-created">{describeCreatedAt(store.shared.createdAt)}</p>
-      {/if}
-      <div class="cal-actions">
-        <button type="button" class="cal-btn-danger" disabled={store.busy} onclick={() => (store.confirm = 'revoke-shared')}>
+    <section class="page-part" data-testid="cal-shared-link">
+      <h2 class="part-head">Older shared link</h2>
+      <p class="state">
+        {sharedLine}
+        {#if store.shared.createdAt}<small>{describeCreatedAt(store.shared.createdAt)}</small>{/if}
+      </p>
+      <div class="acts">
+        <button type="button" class="b-text danger" disabled={store.busy} onclick={() => (store.confirm = 'revoke-shared')}>
           Revoke shared link
         </button>
       </div>
     </section>
   {/if}
 
-  <section class="cal-card">
-    <h2 class="cal-card-title">How to add it</h2>
-    <ul class="cal-howto">
+  <section class="page-part">
+    <h2 class="part-head">How to add it</h2>
+    <ul>
       {#each CLIENT_HOWTO as row (row.client)}
         <li><strong>{row.client}:</strong> {row.steps}</li>
       {/each}
@@ -180,121 +181,36 @@
 />
 
 <style>
-  .cal-page {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 24px 16px 96px;
-  }
-  .cal-title {
-    margin: 0 0 24px;
-    font-size: 1.5rem;
-    font-weight: 500;
-  }
-  .cal-loading,
-  .cal-inline-error {
-    padding: 24px;
-    color: var(--color-text-muted, #666);
-  }
-  .cal-inline-error {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    color: var(--color-error);
-  }
-  .cal-card {
-    background: var(--color-surface);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-2);
-    padding: 24px;
-    margin-bottom: 24px;
-  }
-  .cal-card-title {
-    margin: 0 0 8px;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  .cal-card-sub,
-  .cal-status,
-  .cal-created {
-    margin: 0 0 16px;
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-  }
-  .cal-status[data-phase='revealed'] {
-    color: var(--color-text);
-    font-weight: 500;
-  }
-  .cal-created {
-    margin-top: -8px;
-    font-size: 0.85rem;
-  }
-  .cal-reveal {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-    margin-bottom: 16px;
-  }
-  .cal-url {
-    flex: 1 1 320px;
-    min-width: 0;
-    font-family: 'Courier New', monospace;
-    font-size: 0.9rem;
-    padding: 10px 12px;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-sm, 6px);
-    background: var(--color-background);
-    color: var(--color-text);
-  }
-  .cal-actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .cal-btn-primary,
-  .cal-btn-outline,
-  .cal-btn-danger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 10px 16px;
-    border-radius: var(--radius-sm, 6px);
-    font: inherit;
-    cursor: pointer;
-    border: 1px solid transparent;
-  }
-  .cal-btn-primary {
-    background: var(--color-primary);
-    color: #fff;
-  }
-  .cal-btn-primary:hover {
-    background: var(--color-primary-hover);
-  }
-  .cal-btn-outline {
-    background: transparent;
-    color: var(--color-primary);
-    border-color: var(--color-primary);
-  }
-  .cal-btn-danger {
-    background: transparent;
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
-  .cal-btn-primary:disabled,
-  .cal-btn-outline:disabled,
-  .cal-btn-danger:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-  .cal-howto {
-    margin: 0;
-    padding-left: 20px;
-    color: var(--color-text);
-    font-size: 0.95rem;
-    line-height: 1.5;
-  }
-  .cal-howto li + li {
+  .feeds {
+    display: grid;
+    gap: 34px 40px;
     margin-top: 8px;
+  }
+  .state {
+    margin: 0;
+    line-height: 1.4;
+  }
+  small {
+    display: block;
+    color: var(--text-soft);
+    font-size: 0.9375rem;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  ul {
+    display: grid;
+    gap: 9px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    line-height: 1.45;
+  }
+  @media (min-width: 1100px) {
+    .feeds {
+      grid-template-columns: 1fr 1fr;
+    }
   }
 </style>

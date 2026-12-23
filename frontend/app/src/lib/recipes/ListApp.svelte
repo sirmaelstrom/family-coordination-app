@@ -1,36 +1,26 @@
 <script lang="ts">
-  // ───────────────────────────────────────────────────────────────────────
-  // Root of the recipes LIST view (#recipes-list-root, data-view="list").
-  // Reads ShellContext from the root data-attrs, loads the grid into the shared
-  // list store, and renders the connected-household selector, search + favorites,
-  // the card grid, the detail drawer, the import + delete dialogs, and toasts.
-  // Liveness re-runs the current query while the tab is visible (collaboration).
-  //
-  // ⚠ Loop safety (spec §10): the one-time setup $effect is wrapped ENTIRELY in
-  // untrack() — load()/loadConnections() read then write store $state, so without
-  // untrack the effect would subscribe to the state it writes → an infinite
-  // fetch→write→re-run loop. untrack gives it zero reactive deps (runs once);
-  // liveness + user actions drive every later refresh.
-  // ───────────────────────────────────────────────────────────────────────
+  // The household's recipes as a wall of dishes: search and one row of filters, then every dish side by side. A dish
+  // opens the recipe's own page. On a phone the search stays under the thumb.
   import { untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import { goto } from '$app/navigation';
-  import type { RecipeListItemDto, ShellContext } from './lib/types';
+  import type { RecipeType, ShellContext } from './lib/types';
   import { recipeListStore } from './lib/recipeListStore.svelte';
-  import { copyConnectedRecipe } from './lib/api';
+  import { RECIPE_TYPES, recipeTypeShort } from './lib/recipeType';
   import { startLiveness, type LivenessHandle } from '#lib/liveness.ts';
-  import { showToast } from '#lib/shared/toast-store.svelte.ts';
-  import RecipeCard from './lib/components/RecipeCard.svelte';
-  import ConnectedHouseholdSelector from './lib/components/ConnectedHouseholdSelector.svelte';
-  import RecipeDetailDrawer from './lib/components/RecipeDetailDrawer.svelte';
+  import { wide } from '#lib/shared/viewport.ts';
+  import AddRecipe from './lib/components/AddRecipe.svelte';
+  import RecipeTile from './lib/components/RecipeTile.svelte';
   import ImportDialog from './lib/components/ImportDialog.svelte';
-  import ConfirmDialog from '#lib/shared/ConfirmDialog.svelte';
+  import Icon from '#lib/shell/Icon.svelte';
+  import PageHead from '#lib/shell/PageHead.svelte';
+  import Reach from '#lib/shell/Reach.svelte';
 
   interface Props {
     ctx: ShellContext;
     /** When true (the /recipes/import route), the import dialog opens on mount. */
     openImport?: boolean;
-    /** Called when the import dialog closes — the /recipes/import route navigates back to /recipes. */
+    /** Called when the import dialog closes: the /recipes/import route navigates back to /recipes. */
     onImportClose?: () => void;
   }
 
@@ -38,25 +28,9 @@
 
   const store = recipeListStore;
 
-  let liveness: LivenessHandle | null = null;
-
-  // Search is debounced locally (300ms) before hitting the server (mirrors the
-  // Blazor MudTextField DebounceInterval). Kept separate from store.query so the
-  // input stays responsive between debounce ticks.
-  let searchValue = $state('');
+  // Search waits for a pause in the typing before it asks the server.
+  let searchValue = $state(untrack(() => store.query));
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
-
-  // Drawer / dialogs.
-  let drawerOpen = $state(false);
-  let drawerRecipe = $state<RecipeListItemDto | null>(null);
-  let importOpen = $state(openImport);
-  let deleteOpen = $state(false);
-  let deleteTarget = $state<RecipeListItemDto | null>(null);
-
-  async function load(): Promise<void> {
-    await store.load();
-  }
-
   function onSearchInput(value: string): void {
     searchValue = value;
     if (searchTimer) clearTimeout(searchTimer);
@@ -64,192 +38,143 @@
   }
 
   async function onSelectHousehold(id: number | null): Promise<void> {
+    if (id === store.selectedConnectedId) return;
     searchValue = '';
-    closeDrawer();
+    kind = null;
     await store.setConnected(id);
   }
 
-  function openDrawer(recipe: RecipeListItemDto): void {
-    drawerRecipe = recipe;
-    drawerOpen = true;
+  // ── Filters ───────────────────────────────────────────────────────────────
+  let kind = $state<RecipeType | null>(null);
+  /** Only kinds this household has cooked up, in their usual order. */
+  let kinds = $derived(RECIPE_TYPES.filter((t) => t === kind || store.recipes.some((r) => r.recipeType === t)));
+  let shown = $derived(kind == null ? store.displayed : store.displayed.filter((r) => r.recipeType === kind));
+  function showAll(): void {
+    kind = null;
+    if (store.showFavoritesOnly) store.toggleFavoritesFilter();
   }
 
-  function closeDrawer(): void {
-    drawerOpen = false;
-    // Keep drawerRecipe so the panel content doesn't flash during the close slide.
-  }
-
-  function handleEdit(recipeId: number): void {
-    void goto(resolve('/recipes/edit/[id]', { id: String(recipeId) }));
-  }
-
-  function handleAddRecipe(): void {
-    void goto(resolve('/recipes/new'));
-  }
-
-  async function handleCopy(recipeId: number): Promise<void> {
-    if (store.selectedConnectedId == null) return;
-    try {
-      await copyConnectedRecipe(store.selectedConnectedId, recipeId);
-      showToast({ message: "Recipe copied! It's now in your collection.", kind: 'success' });
-    } catch {
-      showToast({ message: "Couldn't copy that recipe right now.", kind: 'error' });
-    }
-  }
-
-  function requestDelete(recipe: RecipeListItemDto): void {
-    deleteTarget = recipe;
-    deleteOpen = true;
-  }
-
-  async function confirmDelete(): Promise<void> {
-    const target = deleteTarget;
-    deleteOpen = false;
-    deleteTarget = null;
-    if (!target) return;
-    closeDrawer();
-    await store.deleteRecipe(target.recipeId);
-  }
-
+  let importOpen = $state(untrack(() => openImport));
   function onImported(recipeId: number): void {
     void goto(resolve('/recipes/edit/[id]', { id: String(recipeId) }));
   }
 
-  // Empty-state copy mirrors Recipes.razor:120-195.
-  let emptyTitle = $derived(
-    store.isViewingConnected
-      ? 'No shared recipes'
-      : store.showFavoritesOnly
-        ? 'No favorites yet'
-        : 'No recipes yet',
-  );
-  let emptyHint = $derived(
-    store.isViewingConnected
-      ? store.query.trim()
-        ? `No recipes found matching "${store.query}"`
-        : "This family hasn't added any recipes yet"
-      : store.showFavoritesOnly
-        ? 'Tap the heart on a recipe to add it to your favorites'
-        : store.query.trim()
-          ? `No recipes found matching "${store.query}"`
-          : 'Start building your family recipe collection',
-  );
+  let query = $derived(store.query.trim());
+  let empty = $derived.by<{ title: string; hint?: string; first?: boolean }>(() => {
+    if (query) return { title: `No recipes match “${query}”.`, hint: 'Try a shorter search.' };
+    if (store.isViewingConnected) return { title: `No recipes from ${store.selectedConnectedName} yet.` };
+    if (kind) return { title: `Nothing under ${recipeTypeShort(kind)} yet.` };
+    if (store.showFavoritesOnly) return { title: 'No favorites yet', hint: 'Tap the heart on a recipe to save it here.' };
+    return { title: 'No recipes yet', hint: 'Add a family favorite by hand or paste a link from the web.', first: true };
+  });
+
+  async function load(): Promise<void> {
+    await store.load();
+  }
 
   $effect(() => {
+    let liveness: LivenessHandle | null = null;
+    // Once, on mount: the loads read and write the store, so a tracked body would re-run forever.
     untrack(() => {
       store.init(ctx);
       store.setRefresh(load);
-      load(); // reads then writes store $state — MUST be inside untrack
-      store.loadConnections();
-      // Liveness: ~20s poll while visible + immediate refetch on refocus.
+      void load();
+      void store.loadConnections();
       liveness = startLiveness(() => store.reconcile());
     });
-
     return () => {
       liveness?.stop();
-      liveness = null;
       if (searchTimer) clearTimeout(searchTimer);
-      searchTimer = null;
     };
   });
 </script>
 
-<div class="rc-container">
-  <header class="rc-header">
-    <h1 class="rc-title">Recipes</h1>
-    {#if !store.isViewingConnected}
-      <div class="rc-header-actions">
-        <button type="button" class="rc-btn-outline" onclick={() => (importOpen = true)}>
-          Import from URL
-        </button>
-        <button type="button" class="rc-btn-solid" onclick={handleAddRecipe}>Add Recipe</button>
-      </div>
-    {/if}
-  </header>
-
-  {#if store.connections.length > 0}
-    <ConnectedHouseholdSelector
-      connections={store.connections}
-      selectedId={store.selectedConnectedId}
-      onSelect={onSelectHousehold}
-    />
-  {/if}
-
-  <div class="rc-controls">
+{#snippet search()}
+  <label class="search">
+    <Icon name="search" size={21} weight={2.2} />
     <input
       type="search"
-      class="rc-search"
-      placeholder="Search by name, ingredients, or type"
+      placeholder="Search recipes or ingredients"
+      aria-label="Search recipes or ingredients"
+      autocomplete="off"
+      enterkeyhint="search"
       value={searchValue}
       oninput={(e) => onSearchInput(e.currentTarget.value)}
     />
+  </label>
+{/snippet}
+
+{#snippet filters()}
+  <div class="filters choices slides" role="group" aria-label="Show">
+    <button type="button" aria-pressed={kind == null && !store.showFavoritesOnly} onclick={showAll}>All</button>
     {#if !store.isViewingConnected}
-      <button
-        type="button"
-        class="rc-fav-chip"
-        class:rc-fav-chip-on={store.showFavoritesOnly}
-        aria-pressed={store.showFavoritesOnly}
-        onclick={() => store.toggleFavoritesFilter()}
-      >
-        {store.showFavoritesOnly ? '♥' : '♡'} Favorites
+      <button type="button" aria-pressed={store.showFavoritesOnly} onclick={() => store.toggleFavoritesFilter()}>
+        <Icon name="heart" size={17} weight={2.2} /> Favorites
       </button>
     {/if}
+    {#each kinds as t (t)}
+      <button type="button" aria-pressed={kind === t} onclick={() => (kind = kind === t ? null : t)}>{recipeTypeShort(t)}</button>
+    {/each}
+  </div>
+{/snippet}
+
+<div class="page">
+  <PageHead title="Recipes">
+    {#snippet actions()}
+      {#if wide.current}<div class="find">{@render search()}</div>{/if}
+      {#if !store.isViewingConnected}<AddRecipe onImport={() => (importOpen = true)} />{/if}
+    {/snippet}
+  </PageHead>
+
+  <div class="bar">
+    {#if store.connections.length > 0}
+      <div class="whose choices" role="group" aria-label="Whose recipes">
+        <button type="button" aria-pressed={store.selectedConnectedId == null} onclick={() => onSelectHousehold(null)}>Our recipes</button>
+        {#each store.connections as c (c.householdId)}
+          <button type="button" aria-pressed={store.selectedConnectedId === c.householdId} onclick={() => onSelectHousehold(c.householdId)}>{c.householdName}</button>
+        {/each}
+      </div>
+    {/if}
+    {@render filters()}
   </div>
 
   {#if store.error}
-    <div class="rc-inline-error" role="alert">
+    <div class="problem" role="alert">
       <span>{store.error}</span>
-      <button type="button" class="rc-retry" onclick={load}>Retry</button>
+      <button type="button" class="b-text" onclick={load}>Retry</button>
     </div>
   {/if}
 
   {#if store.loading}
-    <div class="rc-grid">
-      {#each Array(6) as _, i (i)}
-        <div class="rc-skeleton"></div>
-      {/each}
-    </div>
-  {:else if store.displayed.length === 0}
-    <div class="rc-empty">
-      <h2 class="rc-empty-title">{emptyTitle}</h2>
-      <p class="rc-empty-hint">{emptyHint}</p>
-      {#if !store.isViewingConnected && !store.showFavoritesOnly && !store.query.trim()}
-        <button type="button" class="rc-btn-solid" onclick={handleAddRecipe}>Add Your First Recipe</button>
-      {/if}
-    </div>
+    <ul class="wall" aria-busy="true">
+      {#each Array(16) as _, i (i)}<li class="coming"></li>{/each}
+    </ul>
+  {:else if shown.length === 0}
+    {#if !store.error}
+      <div class="empty">
+        <h2>{empty.title}</h2>
+        {#if empty.hint}<p>{empty.hint}</p>{/if}
+      </div>
+    {/if}
   {:else}
-    <div class="rc-grid">
-      {#each store.displayed as recipe (recipe.recipeId)}
-        <RecipeCard
+    <ul class="wall">
+      {#each shown as recipe (recipe.recipeId)}
+        <RecipeTile
           {recipe}
-          isFavorite={!store.isViewingConnected && store.favoriteIds.has(recipe.recipeId)}
-          isReadOnly={store.isViewingConnected}
-          sharedFromName={store.isViewingConnected ? store.selectedConnectedName : null}
-          onClick={openDrawer}
-          onToggleFavorite={(r) => store.toggleFavorite(r.recipeId)}
+          from={store.selectedConnectedId}
+          isFavorite={store.favoriteIds.has(recipe.recipeId)}
+          onToggleFavorite={(r) => void store.toggleFavorite(r.recipeId)}
         />
       {/each}
-    </div>
+    </ul>
   {/if}
 
   {#if !store.isViewingConnected}
-    <p class="rc-deleted-link">
-      <a href={resolve('/settings/deleted-recipes')}>Deleted recipes</a>
-    </p>
+    <p class="deleted"><a href={resolve('/settings/deleted-recipes')}>Deleted recipes</a></p>
   {/if}
 </div>
 
-<RecipeDetailDrawer
-  open={drawerOpen}
-  summary={drawerRecipe}
-  connectedId={store.selectedConnectedId}
-  isReadOnly={store.isViewingConnected}
-  connectedName={store.selectedConnectedName}
-  onClose={closeDrawer}
-  onEdit={handleEdit}
-  onDelete={requestDelete}
-  onCopy={handleCopy}
-/>
+{#if !wide.current}<Reach>{@render search()}</Reach>{/if}
 
 <ImportDialog
   open={importOpen}
@@ -260,185 +185,120 @@
   {onImported}
 />
 
-<ConfirmDialog
-  open={deleteOpen}
-  danger
-  title="Delete Recipe"
-  message={deleteTarget
-    ? `Are you sure you want to delete "${deleteTarget.name}"? This action cannot be undone.`
-    : ''}
-  onCancel={() => {
-    deleteOpen = false;
-    deleteTarget = null;
-  }}
-  onConfirm={confirmDelete}
-/>
-
 <style>
-  .rc-container {
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 24px 16px 96px;
+  .page {
+    padding: 6px 24px 32px;
   }
-  .rc-header {
+  .find {
+    width: min(380px, 30vw);
+  }
+  .search {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 16px;
+    gap: 10px;
+    height: 48px;
+    padding: 0 14px;
+    border: 1.5px solid var(--color-line-strong);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--text-soft);
+    cursor: text;
   }
-  .rc-title {
-    margin: 0;
-    font-size: 2.125rem;
-    font-weight: 400;
-    color: var(--color-text);
+  .search:focus-within {
+    border-color: var(--focus);
+    box-shadow: 0 0 0 1.5px var(--focus);
   }
-  .rc-header-actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .rc-controls {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-bottom: 16px;
-  }
-  .rc-search {
+  .search input {
     flex: 1;
-    min-width: 200px;
-    font: inherit;
-    padding: 10px 14px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    color: var(--color-text);
-  }
-  .rc-search:focus {
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
     outline: none;
-    border-color: var(--color-primary);
+    background: none;
+    color: var(--text);
+    font: 500 1.0625rem/1 var(--ui);
   }
-  .rc-fav-chip {
-    font: inherit;
-    font-size: 0.8125rem;
-    padding: 8px 16px;
-    border-radius: 18px;
-    border: 1px solid var(--color-line-strong);
-    background: transparent;
-    color: var(--color-text);
-    cursor: pointer;
+  .search input::placeholder {
+    color: var(--text-soft);
+    opacity: 1;
   }
-  .rc-fav-chip:hover {
-    background: var(--color-action-hover);
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin-bottom: 12px;
   }
-  .rc-fav-chip-on {
-    background: var(--color-error);
-    border-color: var(--color-error);
-    color: #fff;
-  }
-  .rc-grid {
+  .wall {
+    list-style: none;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 16px;
-    align-items: stretch;
-  }
-  .rc-skeleton {
-    height: 320px;
-    border-radius: var(--radius-md);
-    background: linear-gradient(
-      90deg,
-      var(--color-action-hover) 25%,
-      var(--color-divider) 37%,
-      var(--color-action-hover) 63%
-    );
-    background-size: 400% 100%;
-    animation: rc-shimmer 1.4s ease infinite;
-  }
-  @keyframes rc-shimmer {
-    0% {
-      background-position: 100% 50%;
-    }
-    100% {
-      background-position: 0 50%;
-    }
-  }
-  .rc-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    min-height: 360px;
-    gap: 8px;
-  }
-  .rc-empty-title {
+    grid-template-columns: repeat(auto-fill, minmax(206px, 1fr));
+    grid-auto-rows: 236px;
+    gap: 6px;
     margin: 0;
-    font-size: 1.5rem;
-    font-weight: 400;
+    padding: 0;
   }
-  .rc-empty-hint {
-    margin: 0 0 12px;
-    color: var(--color-text-muted);
+  .coming {
+    background: var(--paper);
   }
-  .rc-deleted-link {
-    margin: 24px 0 0;
-    text-align: center;
-    font-size: 0.875rem;
+  .empty {
+    max-width: 44ch;
+    padding: 64px 0;
+    line-height: 1.5;
+    color: var(--text-soft);
   }
-  .rc-deleted-link a {
-    color: var(--color-text-muted);
+  .empty h2 {
+    margin: 0 0 8px;
+    font-size: 1.75rem;
+    line-height: 1.15;
+    color: var(--text);
+    overflow-wrap: anywhere;
   }
-  .rc-inline-error {
-    display: flex;
-    justify-content: space-between;
+  .empty p {
+    margin: 0;
+  }
+  .deleted {
+    margin: 20px 0 0;
+  }
+  .deleted a {
+    display: inline-flex;
     align-items: center;
+    min-height: 44px;
+    color: var(--text-soft);
+  }
+  .problem {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 12px;
-    padding: 10px 16px;
-    margin-bottom: 16px;
-    background: rgba(229, 57, 53, 0.08);
-    border-left: 4px solid var(--color-error);
-    border-radius: var(--radius-sm);
-    color: var(--color-error);
-    font-size: 0.875rem;
+    margin-bottom: 10px;
+    padding: 4px 8px 4px 16px;
+    background: color-mix(in srgb, var(--danger) 12%, var(--paper));
+    color: var(--danger);
   }
-  .rc-retry {
-    font: inherit;
-    border: none;
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-    padding: 4px 12px;
-    background: transparent;
-    color: var(--color-error);
-    font-weight: 500;
-  }
-  .rc-retry:hover {
-    background: rgba(229, 57, 53, 0.12);
-  }
-  .rc-btn-solid,
-  .rc-btn-outline {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    min-height: 40px;
-    font-weight: 500;
-  }
-  .rc-btn-solid {
-    border: none;
-    background: var(--color-primary);
-    color: #fff;
-  }
-  .rc-btn-solid:hover {
-    background: var(--color-primary-hover);
-  }
-  .rc-btn-outline {
-    border: 1px solid var(--color-secondary);
-    background: transparent;
-    color: var(--color-secondary);
-  }
-  .rc-btn-outline:hover {
-    background: var(--color-action-hover);
+
+  @media (max-width: 959.98px) {
+    .page {
+      padding: 0 16px 80px;
+    }
+    .bar {
+      display: grid;
+      gap: 3px;
+      margin: 0 -16px 10px;
+    }
+    .whose,
+    .filters {
+      padding: 0 16px;
+    }
+    .problem {
+      margin: 0 -16px 10px;
+    }
+    .wall {
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      grid-auto-rows: 212px;
+      gap: 4px;
+      margin: 0 -16px;
+    }
   }
 </style>

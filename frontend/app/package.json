@@ -24,6 +24,8 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
+    "@fontsource-variable/literata": "^5.3.1",
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "svelte-dnd-action": "^0.9.69"
   },
   "imports": {

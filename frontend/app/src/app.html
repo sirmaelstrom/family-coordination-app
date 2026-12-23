@@ -3,23 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#2E7D32" />
+    <meta name="theme-color" content="#111d18" />
     <!-- PWA manifest for the SPA (root-served since the WP-12 flip). -->
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <script>
-      // Apply dark mode immediately to prevent a flash (ported verbatim from
-      // Components/App.razor:22-37). Toggles the EXACT class `mud-theme-dark`,
-      // which the not-yet-migrated islands also detect. Kept inline here so it
-      // runs before first paint.
+      // Apply the theme before the first paint. The app opens dark unless someone chose light. The class name and
+      // the two colours are the ones in theme.svelte.ts and tokens.css (--ground).
       (function () {
-        var darkMode = localStorage.getItem('darkMode');
-        if (darkMode === 'true') {
-          document.documentElement.classList.add('mud-theme-dark');
-          document.documentElement.style.backgroundColor = '#121212';
-        }
+        var dark = localStorage.getItem('darkMode') !== 'false';
+        var ground = dark ? '#111d18' : '#dde6e1';
+        document.documentElement.classList.toggle('mud-theme-dark', dark);
+        document.documentElement.style.backgroundColor = ground;
+        document.querySelector('meta[name="theme-color"]').content = ground;
       })();
       // Mirror a preference into a cookie so the server can seed it on the next
       // request. Kept in lockstep with the localStorage writes in theme.svelte.ts.

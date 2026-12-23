@@ -1,5 +1,4 @@
-// Shared nav model + active-path helper for the shell chrome (Nav + MobileBottomNav).
-// Order / labels mirror Components/Layout/NavMenu.razor + MainLayout.razor.
+// Shared nav model + active-path helper for the shell chrome (TopBar on a desktop, Dock on a phone).
 // hrefs are SPA route IDs; callers link with `link(href)`, which adds the base through
 // `resolve()` from $app/paths (SvelteKit 3 removed the `base` export).
 
@@ -35,16 +34,19 @@ export interface SettingsItem {
   adminOnly?: boolean;
 }
 
-/** Primary destinations — mirrors NavMenu.razor order (Chores-first). */
-export const primaryNav: NavItem[] = [
-  { href: '/dashboard', label: 'Home', icon: 'home', match: 'exact' },
+/** What has a clock on it: tonight's dinner, what is left to buy, chores that are due. The bar shows the answer. */
+export const timedNav: NavItem[] = [
+  { href: '/meal-plan', label: 'Meal plan', icon: 'meals', match: 'prefix' },
+  { href: '/shopping-list', label: 'Shopping', icon: 'shopping', match: 'prefix' },
   { href: '/chores', label: 'Chores', icon: 'chores', match: 'prefix' },
-  { href: '/shopping-list', label: 'Shopping Lists', icon: 'shopping', match: 'prefix' },
-  { href: '/meal-plan', label: 'Meal Plan', icon: 'meals', match: 'prefix' },
-  { href: '/recipes', label: 'Recipes', icon: 'recipes', match: 'prefix' },
 ];
 
-/** The Settings section (expands under the side nav). Labels mirror NavMenu.razor. */
+export const recipesNav: NavItem = { href: '/recipes', label: 'Recipes', icon: 'recipes', match: 'prefix' };
+
+/** The day on one page. On a desktop it is on the bar with the rest; on a phone it is behind More. */
+export const todayNav: NavItem = { href: '/dashboard', label: 'Today', icon: 'home', match: 'exact' };
+
+/** The Settings section. */
 export const settingsNav: SettingsItem[] = [
   { href: '/settings/categories', label: 'Categories', icon: 'settings' },
   { href: '/settings/deleted-recipes', label: 'Deleted Recipes', icon: 'recipes' },
@@ -55,9 +57,6 @@ export const settingsNav: SettingsItem[] = [
   { href: '/settings/feedback', label: 'Feedback', icon: 'feedback' },
   { href: '/settings/households', label: 'Household Requests', icon: 'admin', adminOnly: true },
 ];
-
-/** The Settings section landing (mobile bottom-nav Settings target). */
-export const SETTINGS_LANDING: StaticRouteId = '/settings/categories';
 
 /** Any /settings/* route (used to highlight/expand the Settings section). Not a route of its
  * own (there is no /settings page), so it is a path segment under the app root. */

@@ -204,7 +204,7 @@ describe('a check-off on weak signal', () => {
     expect(run.outcome).toBe('failed');
     await sl.settled();
     expect(seen()).toEqual({ ...MILK11, pending: false });
-    expect(sl.error).toBe('Failed to fetch');
+    expect(sl.error).toBe('No connection. Showing what was last loaded.');
     expect(toasts()).toEqual([FAILED]);
   });
 

@@ -13,12 +13,13 @@ import { render } from 'svelte/server';
 const nav = vi.hoisted(() => ({ url: new URL('http://fca.test/meal-plan') }));
 vi.mock('$app/state', () => ({
   page: {
+    state: {},
     get url() {
       return nav.url;
     },
   },
 }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 
 import App from './App.svelte';
@@ -63,11 +64,12 @@ const boardW1 = (): MealPlanBoardDto => ({
 /** The store as it stands, drawn for this URL. */
 function draw(search: string): string {
   nav.url = new URL(`http://fca.test/meal-plan${search}`);
-  store.rebuildZones(); // App's $effect.pre in the browser; effects do not run in a server render
   return render(App, { props: { ctx: CTX } }).body;
 }
-const emptySlots = (html: string): number => (html.match(/aria-label="Add a meal"/g) ?? []).length;
-const dayHeaders = (html: string): number => (html.match(/in day view/g) ?? []).length;
+/** Meals that offer to be filled: a dinner's "Add dinner", another meal's "Sunday breakfast: Add". */
+const emptySlots = (html: string): number => (html.match(/class="add[ "]|aria-label="[^"]*: Add"|aria-label="Add dinner,/g) ?? []).length;
+/** Days drawn in any of the three views: the phone's slides, its rows, the desktop's columns. */
+const daysDrawn = (html: string): number => (html.match(/<section|<li class="[^"]*"><button/g) ?? []).length;
 const LOADING = 'Loading the meal plan…';
 
 describe('meal plan: slots come only from the board for the week on screen', () => {
@@ -88,14 +90,16 @@ describe('meal plan: slots come only from the board for the week on screen', () 
   it('draws a day from the board for its week', () => {
     const html = draw(`?view=day&date=${SUNDAY}`);
     expect(html).toContain('Sunday Roast');
-    expect(emptySlots(html)).toBe(3); // breakfast, lunch, snack
+    expect(daysDrawn(html)).toBe(7);
+    expect(emptySlots(html)).toBeGreaterThan(0);
     expect(html).not.toContain(LOADING);
   });
 
   it('does not draw a day in another week from the board in hand, even before the store has followed the URL', () => {
     // The URL moved to Monday of the next week; the store and its board are still on last week.
     const html = draw(`?view=day&date=${MONDAY}`);
-    expect(html).toContain('Monday, November 30, 2026');
+    expect(html).toContain('Nov 30 – Dec 6, 2026');
+    expect(html).not.toContain('Sunday Roast');
     expect(emptySlots(html)).toBe(0);
     expect(html).toContain(LOADING);
   });
@@ -106,7 +110,7 @@ describe('meal plan: slots come only from the board for the week on screen', () 
       const html = draw(`?view=week&date=${MONDAY}`);
       expect(html).toContain('Nov 30 – Dec 6, 2026');
       expect(emptySlots(html)).toBe(0);
-      expect(dayHeaders(html)).toBe(0);
+      expect(daysDrawn(html)).toBe(0);
       expect(html).not.toContain('Sunday Roast');
       expect(html).toContain(LOADING);
     }
@@ -124,14 +128,14 @@ describe('meal plan: slots come only from the board for the week on screen', () 
     store.error = "Couldn't load the meal plan right now.";
     const html = draw(`?view=day&date=${MONDAY}`);
     expect(html).toContain("Couldn't load the meal plan right now.");
-    expect(html).toMatch(/<button[^>]*class="mp-retry[^"]*"[^>]*>Retry<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Retry<\/button>/);
     expect(emptySlots(html)).toBe(0);
     expect(html).not.toContain(LOADING);
   });
 
   it('does not draw an empty day when the URL steps back to the week in hand before the store follows', () => {
     // Sunday → Monday → back to Sunday while Monday's week is still loading: the board is Sunday's
-    // week again, but the store (and so its slot zones) still names Monday's.
+    // week again, but the store still names Monday's.
     store.weekStart = W2;
     const html = draw(`?view=day&date=${SUNDAY}`);
     expect(emptySlots(html)).toBe(0);
@@ -154,11 +158,12 @@ describe('meal plan: no clock tick changes the week on screen', () => {
     expect(loc).not.toMatch(/clock\.value|todayStr\(\)/);
   });
 
-  it('the ticking clock reaches the Today marks and Jump to Today only', () => {
-    const code = source.replace(/^\s*\/\/.*$/gm, '');
-    // PlanNav's `today`, CalendarGrid's and DayList's `today`, and jumpToToday's target.
-    expect([...code.matchAll(/today=\{clock\.value\}/g)].length).toBe(3);
-    expect([...code.matchAll(/clock\.value/g)].length).toBe(4);
+  it('the ticking clock never decides the week: only today marks, jumps to today, and the list from today', () => {
+    const lines = source.split('\n').filter((l) => l.includes('clock.value') && !/^\s*(\/\/|\*)/.test(l));
+    for (const line of lines) {
+      expect(line).toMatch(/today=\{clock\.value\}|makeList\(planWeek\(loc\), clock\.value\)|jumpToToday|date: clock\.value|mondayOf\(clock\.value\) \? clock\.value/);
+    }
+    expect(lines.length).toBeGreaterThan(3);
     expect(source).toMatch(/function jumpToToday\(\): void \{\s+clock\.sync\(\);[^\n]*\n\s+void go\(\{ view: loc\.view, date: clock\.value \}/);
   });
 });

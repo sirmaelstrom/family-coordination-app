@@ -20,6 +20,7 @@
   // mutation goes through boardStore.runBoardWrite() — inside the board's write window,
   // then one board refetch (quest 41337b6f) — matching RoomEditSheet.
   // ───────────────────────────────────────────────────────────────────────
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import type { RoomGroup } from '../state.svelte';
   import type { RoomRollupDto } from '../types';
   import { createRoom, deleteRoom, reorderRooms } from '../api';
@@ -28,6 +29,8 @@
   import IconPicker from './IconPicker.svelte';
   import Icon from '#lib/shell/Icon.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
+  import { dropReplayedClick } from '#lib/shared/dnd.ts';
+  import Toasts from '#lib/shared/Toasts.svelte';
 
   interface Props {
     open: boolean;
@@ -71,6 +74,8 @@
   $effect(() => {
     if (!dragging) syncRows();
   });
+
+  backCloses('manage-rooms', () => open, () => onClose());
 
   $effect(() => {
     if (!dialogEl) return;
@@ -172,17 +177,17 @@
   }
 </script>
 
-<dialog bind:this={dialogEl} onclose={onClose} class="ch-sheet">
-  <div class="ch-sheet-inner">
-    <header class="ch-sheet-head">
+<dialog bind:this={dialogEl} onclose={onClose} class="form-sheet">
+  <div>
+    <header>
       <h2>Manage rooms</h2>
-      <p class="ch-sheet-subhead">Reorder, rename, set a photo, or remove a room.</p>
+      <p class="hint">Reorder, rename, set a photo, or remove a room.</p>
     </header>
 
-    <div class="ch-sheet-body">
+    <div class="body">
       {#if rows.length > 0}
         <ul
-          class="ch-rm-list"
+          class="flat-rows"
           use:dndzone={{
             items: rows,
             type: 'rooms',
@@ -190,17 +195,18 @@
             dropTargetStyle: {},
             delayTouchStart: 250,
           }}
+          onclickcapture={dropReplayedClick}
           onconsider={handleConsider}
           onfinalize={handleFinalize}
         >
           {#each rows as row (row.id)}
-            <li class="ch-rm-row">
+            <li>
               {#if confirmDeleteId === row.id}
-                <span class="ch-rm-confirm" role="alert">{deleteConfirmText(row.rollup)}</span>
-                <span class="ch-rm-confirm-actions">
+                <span class="sure" role="alert">{deleteConfirmText(row.rollup)}</span>
+                <span class="acts">
                   <button
                     type="button"
-                    class="ch-btn-ghost"
+                    class="b-plain"
                     onclick={cancelDelete}
                     disabled={deletingId === row.id}
                   >
@@ -208,7 +214,7 @@
                   </button>
                   <button
                     type="button"
-                    class="ch-btn-danger"
+                    class="b-danger"
                     onclick={() => doDelete(row)}
                     disabled={deletingId === row.id}
                   >
@@ -216,17 +222,17 @@
                   </button>
                 </span>
               {:else}
-                <span class="ch-rm-handle" aria-hidden="true">⠿</span>
-                <span class="ch-rm-icon" aria-hidden="true">{row.rollup.icon}</span>
-                <span class="ch-rm-name">{row.rollup.name}</span>
-                <span class="ch-rm-count">
+                <span class="row-grip" aria-hidden="true"></span>
+                <span class="icon" aria-hidden="true">{row.rollup.icon}</span>
+                <span class="name">{row.rollup.name}</span>
+                <span class="count">
                   {row.rollup.choreCount}
                   {row.rollup.choreCount === 1 ? 'chore' : 'chores'}
                 </span>
-                <span class="ch-rm-actions">
+                <span class="acts">
                   <button
                     type="button"
-                    class="ch-rm-iconbtn"
+                    class="row-tool"
                     aria-label="Edit {row.rollup.name}"
                     onclick={() => onEditRoom(row.rollup)}
                   >
@@ -234,7 +240,7 @@
                   </button>
                   <button
                     type="button"
-                    class="ch-rm-iconbtn ch-rm-iconbtn-danger"
+                    class="row-tool"
                     aria-label="Delete {row.rollup.name}"
                     onclick={() => askDelete(row.id)}
                   >
@@ -246,22 +252,23 @@
           {/each}
         </ul>
       {:else}
-        <p class="ch-hint">No rooms yet. Add one below, or create a room while adding a chore.</p>
+        <p class="hint">No rooms yet. Add one below, or create a room while adding a chore.</p>
       {/if}
 
       {#if general}
-        <p class="ch-rm-general">
+        <p class="hint">
           <span aria-hidden="true">{general.icon}</span>
           General — where roomless chores (and a deleted room's chores) live. Not editable.
         </p>
       {/if}
 
       {#if showAdd}
-        <div class="ch-newroom">
+        <div class="inset-form">
           <IconPicker value={newIcon} onSelect={(i) => (newIcon = i)} label="New room icon" />
-          <div class="ch-newroom-row">
+          <div class="entry-line">
             <input
               type="text"
+              class="entry"
               bind:value={newName}
               autocomplete="off"
               placeholder="Room name (e.g. Garage)"
@@ -275,24 +282,24 @@
             />
             <button
               type="button"
-              class="ch-btn-primary ch-newroom-add"
+              class="b-plain"
               onclick={addRoom}
               disabled={adding || !newName.trim()}
             >
               {adding ? 'Adding…' : 'Add'}
             </button>
-            <button type="button" class="ch-btn-ghost" onclick={resetAdd} disabled={adding}>
+            <button type="button" class="b-plain" onclick={resetAdd} disabled={adding}>
               Cancel
             </button>
           </div>
           {#if addError}
-            <p class="ch-sheet-error" role="alert">{addError}</p>
+            <p class="problem" role="alert">{addError}</p>
           {/if}
         </div>
       {:else}
         <button
           type="button"
-          class="ch-chip ch-chip-add ch-rm-add"
+          class="b-plain add"
           onclick={() => {
             showAdd = true;
             addError = null;
@@ -303,273 +310,58 @@
       {/if}
     </div>
 
-    <footer class="ch-sheet-actions">
-      <button type="button" class="ch-btn-primary" onclick={onClose}>Done</button>
+    <footer>
+      <button type="button" class="b-now" onclick={onClose}>Done</button>
     </footer>
   </div>
+  <Toasts />
 </dialog>
 
 <style>
-  /* ── Sheet shell (parity with EditChoreSheet / RoomEditSheet) ─────────────── */
-  .ch-sheet {
-    border: none;
-    padding: 0;
-    background: var(--color-surface);
-    color: var(--color-text);
-    box-shadow: var(--shadow-4);
-    width: min(520px, 100vw);
-    max-height: 90vh;
-    margin: auto auto 0;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  header .hint {
+    padding: 0 20px 10px;
   }
-  @media (min-width: 600px) {
-    .ch-sheet {
-      margin: auto;
-      border-radius: var(--radius-md);
-    }
-  }
-  .ch-sheet::backdrop {
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .ch-sheet-inner {
-    display: flex;
-    flex-direction: column;
-    max-height: 90vh;
-  }
-  .ch-sheet-head {
-    padding: 20px 24px 8px;
-  }
-  .ch-sheet-head h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 500;
-  }
-  .ch-sheet-subhead {
-    margin: 4px 0 0;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-  .ch-sheet-body {
-    overflow-y: auto;
-    padding: 12px 24px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  /* ── Room list ────────────────────────────────────────────────────────────── */
-  .ch-rm-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .ch-rm-row {
-    display: flex;
+  li {
+    display: grid;
+    grid-template-columns: 30px 32px minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 10px;
-    min-height: 52px;
-    padding: 8px 10px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
+    gap: 6px;
+    min-height: 56px;
+    background: var(--recess);
   }
-  .ch-rm-handle {
-    flex-shrink: 0;
-    color: var(--color-text-muted);
-    font-size: 1.125rem;
-    line-height: 1;
-    cursor: grab;
-    padding: 4px;
-    -webkit-tap-highlight-color: transparent;
+  li:has(.sure) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 4px 4px 4px 14px;
   }
-  .ch-rm-icon {
-    flex-shrink: 0;
-    font-size: 1.25rem;
+  .icon {
+    font-size: 1.5rem;
     line-height: 1;
   }
-  .ch-rm-name {
-    flex: 1;
-    min-width: 0;
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .name {
+    font-weight: 600;
+    font-size: 1.0625rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .count {
+    color: var(--text-soft);
+    font-size: 0.9375rem;
     white-space: nowrap;
   }
-  .ch-rm-count {
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    color: var(--color-text-muted);
-  }
-  .ch-rm-actions {
-    flex-shrink: 0;
-    display: inline-flex;
-    gap: 4px;
-  }
-  .ch-rm-iconbtn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font: inherit;
-    line-height: 1;
-    border: 1px solid var(--color-line-strong);
-    background: transparent;
-    color: var(--color-text-muted);
-    border-radius: var(--radius-sm);
-    min-width: 40px;
-    min-height: 40px;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .ch-rm-iconbtn:hover {
-    background: var(--color-action-hover);
-    color: var(--color-text);
-  }
-  .ch-rm-iconbtn-danger:hover {
-    border-color: var(--color-error);
-    color: var(--color-error);
-  }
-
-  /* ── Inline delete confirm (two-tap) ──────────────────────────────────────── */
-  .ch-rm-confirm {
-    flex: 1;
-    min-width: 0;
-    font-size: 0.8125rem;
-    color: var(--color-text);
-  }
-  .ch-rm-confirm-actions {
-    flex-shrink: 0;
-    display: inline-flex;
-    gap: 6px;
-  }
-
-  /* ── General reference + add ──────────────────────────────────────────────── */
-  .ch-rm-general {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-    padding: 8px 10px;
-    border: 1px dashed var(--color-line);
-    border-radius: var(--radius-sm);
-  }
-  .ch-rm-add {
-    align-self: flex-start;
-  }
-
-  .ch-hint {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--color-text-muted);
-  }
-  .ch-sheet-error {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-error);
-  }
-
-  /* ── Inline "new room" (parity with the chore sheets' create form) ────────── */
-  .ch-newroom {
+  .acts {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px;
-    border: 1px dashed var(--color-line-strong);
-    border-radius: var(--radius-sm);
+    gap: 3px;
   }
-  .ch-newroom-row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
+  .sure {
+    font-size: 1rem;
+    line-height: 1.3;
   }
-  .ch-newroom-row input[type='text'] {
-    flex: 1;
-    min-width: 140px;
-    font: inherit;
-    color: inherit;
-    padding: 10px 12px;
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    min-height: 44px;
+  .add {
+    justify-self: start;
   }
-  .ch-newroom-row input[type='text']:focus {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -1px;
-    border-color: var(--color-primary);
-  }
-  .ch-newroom-add {
-    min-height: 44px;
-  }
-  .ch-chip {
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    border: 1px solid var(--color-line-strong);
-    background: transparent;
-    color: var(--color-text-muted);
-    padding: 6px 14px;
-    min-height: 40px;
-    border-radius: 18px;
-    cursor: pointer;
-  }
-  .ch-chip:hover {
-    background: var(--color-action-hover);
-    color: var(--color-text);
-  }
-  .ch-chip-add {
-    border-style: dashed;
-  }
-
-  /* ── Footer actions (parity with the other sheets) ────────────────────────── */
-  .ch-sheet-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 16px 24px calc(20px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--color-line);
-  }
-  .ch-btn-ghost,
-  .ch-btn-primary,
-  .ch-btn-danger {
-    font: inherit;
-    padding: 10px 20px;
-    border-radius: var(--radius-sm);
-    border: none;
-    cursor: pointer;
-    min-height: 44px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-  }
-  .ch-btn-ghost {
-    background: transparent;
-    color: var(--color-primary);
-  }
-  .ch-btn-ghost:hover:not(:disabled) {
-    background: var(--color-action-hover);
-  }
-  .ch-btn-primary {
-    background: var(--color-primary);
-    color: #fff;
-    box-shadow: var(--shadow-1);
-  }
-  .ch-btn-primary:hover:not(:disabled) {
-    background: var(--color-primary-hover);
-  }
-  .ch-btn-danger {
-    background: var(--color-error);
-    color: #fff;
-    box-shadow: var(--shadow-1);
-  }
-  .ch-btn-danger:hover:not(:disabled) {
-    filter: brightness(0.92);
-  }
-  .ch-btn-ghost:disabled,
-  .ch-btn-primary:disabled,
-  .ch-btn-danger:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  @media (min-width: 600px) {
+    header .hint {
+      padding: 0 24px 10px;
+    }
   }
 </style>

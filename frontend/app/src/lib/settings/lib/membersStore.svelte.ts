@@ -20,6 +20,8 @@ class MembersStore {
   currentUserId = $state(0);
   loading = $state(true);
   error = $state<string | null>(null);
+  /** Why the last add was refused, shown under the email box until the next try or the next key. */
+  addError = $state<string | null>(null);
 
   private hasLoaded = false;
 
@@ -52,12 +54,13 @@ class MembersStore {
   async add(email: string): Promise<boolean> {
     const trimmed = email.trim();
     if (!trimmed) return false;
+    this.addError = null;
     let res;
     try {
       // reload 'always' (the run default): the list refreshes once the write settles.
       res = await this.#resource.run({ call: () => addMember(trimmed) });
     } catch (e) {
-      showToast({ message: describe(e, 'add member'), kind: 'error' });
+      this.addError = describe(e, 'add member');
       return false;
     }
     if (res.outcome === 'created') {

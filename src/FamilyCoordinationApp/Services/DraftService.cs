@@ -21,7 +21,9 @@ public record RecipeDraftData(
     int? PrepTimeMinutes,
     int? CookTimeMinutes,
     List<IngredientDraftData> Ingredients,
-    uint? BaseVersion = null
+    uint? BaseVersion = null,
+    // null: a draft stored before this field existed.
+    RecipeType? RecipeType = null
 );
 
 public record IngredientDraftData(

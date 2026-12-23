@@ -218,7 +218,7 @@ describe('ShoppingListState on one Resource (41337b6f slice 8)', () => {
     vi.mocked(getList).mockResolvedValueOnce(listDto(2));
     await sl.archive();
     await sl.settled();
-    expect(sl.error).toBe('boom');
+    expect(sl.error).toBe("Couldn't update the list right now. Try again.");
     expect(sl.currentListId).toBe(2);
   });
 
@@ -393,7 +393,7 @@ describe('ShoppingListState on one Resource (41337b6f slice 8)', () => {
     const s = new ShoppingListState(null);
     await s.load();
     expect(s.loading).toBe(false);
-    expect(s.error).toBe('Failed to fetch');
+    expect(s.error).toBe("Couldn't load the latest list. Try again.");
   });
 
   it('an initially empty household picks up a list created later on the next summaries load', async () => {

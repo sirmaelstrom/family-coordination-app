@@ -10,10 +10,13 @@
   //
   // ⚠ Never trigger window.alert/confirm here — this is the <dialog> overlay.
   // ───────────────────────────────────────────────────────────────────────
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import { lightbox, closePhoto } from '../lightbox.svelte';
 
   let dialogEl: HTMLDialogElement | null = $state(null);
   let lb = $derived(lightbox());
+
+  backCloses('photo', () => lb.src != null, () => closePhoto());
 
   $effect(() => {
     if (!dialogEl) return;
@@ -73,7 +76,7 @@
     width: auto;
     height: auto;
     border-radius: 8px;
-    box-shadow: var(--shadow-4);
+    box-shadow: var(--shade);
     cursor: zoom-out;
   }
 </style>

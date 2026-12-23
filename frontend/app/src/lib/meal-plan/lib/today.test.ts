@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import { TodayClock, msUntilNextDay } from './today.svelte';
-import PlanNav from './components/PlanNav.svelte';
+import PlanBar from './components/PlanBar.svelte';
 import type { PlanView } from './view';
 
 // The meal plan's "today" must follow the clock while the page stays open (quest 70f237a1, from
@@ -115,7 +115,7 @@ describe('TodayClock.linkDay', () => {
   });
 });
 
-describe('the Today chip across midnight, with the view left open', () => {
+describe('the way back to today across midnight, with the view left open', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(THU_2359_30);
@@ -124,41 +124,37 @@ describe('the Today chip across midnight, with the view left open', () => {
     vi.useRealTimers();
   });
 
-  /** PlanNav as its owner draws it: the day on screen, and the clock's today. */
-  function planNav(view: PlanView, date: string, today: string) {
+  /** Whether the phone's bar offers "Today", as its owner draws it: the day on screen, and the clock's today. */
+  function offersToday(view: PlanView, date: string, today: string): boolean {
     const noop = (): void => {};
-    const html = render(PlanNav, {
-      props: { view, date, today, onPrev: noop, onNext: noop, onToday: noop, onViewChange: noop },
+    const html = render(PlanBar, {
+      props: { view, date, today, phone: true, onStep: noop, onToday: noop, onViewChange: noop, onMakeList: noop },
     }).body;
-    return {
-      chip: /<span class="mp-nav-chip[^"]*">([^<]*)<\/span>/.exec(html)?.[1] ?? null,
-      jumpDisabled: /<button[^>]*class="mp-nav-today[^"]*"[^>]*\sdisabled/.test(html),
-    };
+    return /<button[^>]*>Today<\/button>/.test(html);
   }
 
-  it('leaves Thursday at midnight, and Jump to Today wakes up', () => {
+  it('appears when Thursday ends', () => {
     const clock = new TodayClock();
     const stop = clock.start();
-    expect(planNav('day', '2026-11-19', clock.value)).toEqual({ chip: 'Today', jumpDisabled: true });
+    expect(offersToday('day', '2026-11-19', clock.value)).toBe(false);
 
     vi.advanceTimersByTime(45_000); // 00:00:15 Friday, still looking at Thursday
 
-    expect(planNav('day', '2026-11-19', clock.value)).toEqual({ chip: null, jumpDisabled: false });
-    expect(planNav('day', '2026-11-20', clock.value)).toEqual({ chip: 'Today', jumpDisabled: true });
-    // Thursday and Friday share a week, so week view keeps its chip.
-    expect(planNav('week', '2026-11-19', clock.value)).toEqual({ chip: 'This week', jumpDisabled: true });
+    expect(offersToday('day', '2026-11-19', clock.value)).toBe(true);
+    expect(offersToday('day', '2026-11-20', clock.value)).toBe(false);
+    expect(offersToday('week', '2026-11-19', clock.value)).toBe(false); // the same week
     stop();
   });
 
-  it('leaves this week at Sunday midnight', () => {
+  it('appears over a week when its Sunday ends', () => {
     vi.setSystemTime(new Date(2026, 10, 22, 23, 59, 30)); // Sunday Nov 22
     const clock = new TodayClock();
     const stop = clock.start();
-    expect(planNav('week', '2026-11-22', clock.value)).toEqual({ chip: 'This week', jumpDisabled: true });
+    expect(offersToday('week', '2026-11-22', clock.value)).toBe(false);
 
     vi.advanceTimersByTime(45_000); // Monday Nov 23
 
-    expect(planNav('week', '2026-11-22', clock.value)).toEqual({ chip: null, jumpDisabled: false });
+    expect(offersToday('week', '2026-11-22', clock.value)).toBe(true);
     stop();
   });
 });

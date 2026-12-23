@@ -15,119 +15,153 @@
     <link rel="icon" type="image/png" sizes="16x16" href="~/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="~/apple-touch-icon.png" />
     <link rel="manifest" href="~/manifest.json" />
-    <meta name="theme-color" content="#2E7D32" />
+    <meta name="theme-color" content="#111d18" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@@7..72,650&family=Schibsted+Grotesk:wght@@400..700&display=swap" rel="stylesheet" />
     <script>
-        // Pre-paint theme: honor the app's own 'darkMode' localStorage key, else prefers-color-scheme.
-        // Kept in lockstep with the SPA/Blazor darkMode toggle so peripheral pages match the app theme.
+        // Before the first paint, as in the app: dark unless someone chose light. The colours are the app's own
+        // (frontend/app/src/lib/styles/tokens.css).
         (function () {
-            try {
-                var d = localStorage.getItem('darkMode');
-                var m = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-                if (d === 'true' || (d === null && m)) document.documentElement.classList.add('dark');
-            } catch (e) { }
+            var light = false;
+            try { light = localStorage.getItem('darkMode') === 'false'; } catch (e) { }
+            if (!light) return;
+            document.documentElement.classList.add('light');
+            document.querySelector('meta[name="theme-color"]').content = '#dde6e1';
         })();
     </script>
     <style>
         :root {
-            --bg: #f5f7f5;
-            --surface: #ffffff;
-            --text: #1a1c1a;
-            --muted: #5f6b60;
-            --border: #e2e6e2;
-            --primary: #2e7d32;
-            --primary-hover: #276b2b;
-            --danger: #c62828;
-            --shadow: 0 1px 3px rgba(0, 0, 0, .08), 0 4px 16px rgba(0, 0, 0, .06);
+            color-scheme: dark;
+            --ground: #111d18;
+            --paper: #182720;
+            --recess: #23352c;
+            --recess-deep: #30463b;
+            --line: #587064;
+            --text: #e6ece5;
+            --text-soft: #a4b7ac;
+            --danger: #f0a08b;
+            --link: #9ccbb1;
+            --now: #2e5043;
+            --now-raised: #375a4d;
+            --now-line: #456c5e;
+            --on-now: #f3f7f0;
+            --on-now-soft: #c4d6cb;
+            --brass: #cd9d45;
+            --brass-press: #b98b38;
+            --on-brass: #17150a;
+            --google: #131314;
+            --google-line: #8e918f;
+            --on-google: #e3e3e3;
+            --dish: 'Literata', Georgia, 'Times New Roman', serif;
+            --ui: 'Schibsted Grotesk', system-ui, 'Segoe UI', sans-serif;
         }
-        html.dark {
-            --bg: #121212;
-            --surface: #1e201e;
-            --text: #e6e8e6;
-            --muted: #a2aaa2;
-            --border: #2e332e;
-            --primary: #66bb6a;
-            --primary-hover: #7bc97f;
-            --danger: #ef5350;
-            --shadow: 0 1px 3px rgba(0, 0, 0, .4), 0 4px 16px rgba(0, 0, 0, .3);
+        :root.light {
+            color-scheme: light;
+            --ground: #dde6e1;
+            --paper: #edf2ef;
+            --recess: #cfdad4;
+            --recess-deep: #bccac2;
+            --line: #7c9287;
+            --text: #10291f;
+            --text-soft: #41554b;
+            --danger: #97331f;
+            --link: #1f5a43;
+            --now: #14322a;
+            --now-raised: #24473c;
+            --now-line: #36594d;
+            --on-now: #f0f5ee;
+            --on-now-soft: #b9ccc1;
+            --brass: #dcab43;
+            --brass-press: #cb9a33;
+            --on-brass: #1c1a0b;
+            --google: #ffffff;
+            --google-line: #747775;
+            --on-google: #1f1f1f;
         }
         * { box-sizing: border-box; }
-        html, body {
+        body {
             margin: 0;
-            padding: 0;
-            min-height: 100%;
-            font-family: 'Inter', 'Roboto', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            background: var(--bg);
+            min-height: 100vh;
+            background: var(--ground);
             color: var(--text);
+            font: 400 1.0625rem/1.5 var(--ui);
             -webkit-font-smoothing: antialiased;
         }
         main.page {
             min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: flex-start;
-            padding: 3rem 1rem;
+            min-height: 100dvh;
+            display: grid;
+            padding: 24px 16px;
         }
+        /* One thing to do: a menu card in the middle of the screen. */
         .card {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 14px;
-            box-shadow: var(--shadow);
-            padding: 2.25rem;
             width: 100%;
             max-width: 420px;
-            margin-top: 6vh;
+            margin: auto;
+            padding: 36px 28px 28px;
+            border-radius: 6px;
+            background: var(--now);
+            color: var(--on-now);
         }
-        .prose {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 14px;
-            box-shadow: var(--shadow);
-            padding: 2rem 2.5rem;
-            width: 100%;
-            max-width: 760px;
-        }
-        .brand { text-align: center; margin-bottom: 1.75rem; }
-        .brand-mark { font-size: 3.25rem; line-height: 1; }
-        h1 { font-size: 1.9rem; margin: .75rem 0 .25rem; font-weight: 700; }
-        h2 { font-size: 1.35rem; margin: 1.5rem 0 .5rem; font-weight: 600; }
-        h3 { font-size: 1.1rem; margin: 1.25rem 0 .4rem; font-weight: 600; }
-        p { line-height: 1.6; margin: .5rem 0; }
-        ul { line-height: 1.7; padding-left: 1.25rem; }
-        li { margin: .3rem 0; }
-        a { color: var(--primary); }
-        .muted { color: var(--muted); }
-        .center { text-align: center; }
-        .small { font-size: .85rem; }
-        .mt { margin-top: 1.5rem; }
+        .prose { width: 100%; max-width: 68ch; margin: 0 auto; padding: 16px 0 40px; }
+        h1, h2 { font-family: var(--dish); font-weight: 650; letter-spacing: -.015em; text-wrap: balance; }
+        h1 { margin: 0 0 10px; font-size: 2.125rem; line-height: 1.12; }
+        h2 { margin: 32px 0 8px; font-size: 1.375rem; line-height: 1.25; }
+        h3 { margin: 24px 0 6px; font-size: 1.125rem; font-weight: 650; }
+        .brand h1 { font-size: 2.25rem; }
+        .card form { margin-top: 28px; }
+        p { margin: 8px 0; }
+        ul { padding-left: 20px; }
+        li { margin: 6px 0; }
+        a { color: var(--link); text-underline-offset: 3px; }
+        .muted { color: var(--text-soft); }
+        .card .muted { color: var(--on-now-soft); }
+        .small { font-size: .9375rem; }
+        .mt { margin-top: 28px; }
         .text-danger { color: var(--danger); }
-        code { background: rgba(127, 127, 127, .15); padding: .1rem .35rem; border-radius: 4px; }
+        .card .text-danger { padding: 10px 14px; background: var(--ground); }
+        code { padding: 2px 6px; background: var(--recess); }
         .btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: .6rem;
-            padding: .8rem 1.35rem;
-            border-radius: 9px;
-            font-size: 1rem;
-            font-weight: 600;
-            font-family: inherit;
+            gap: 10px;
+            min-height: 52px;
+            padding: 0 20px;
+            border: 0;
+            border-radius: 8px;
+            font: 600 1.0625rem/1.2 var(--ui);
+            text-align: center;
             text-decoration: none;
             cursor: pointer;
-            border: 1px solid transparent;
-            transition: background .12s ease, border-color .12s ease;
+            touch-action: manipulation;
         }
         .btn-block { width: 100%; }
-        .btn-primary { background: var(--primary); color: #fff; }
-        .btn-primary:hover { background: var(--primary-hover); }
-        .btn-outline { background: transparent; color: var(--text); border-color: var(--border); }
-        .btn-outline:hover { border-color: var(--muted); }
-        .btn-google { background: #ffffff; color: #1f1f1f; border-color: #dadce0; }
-        .btn-google:hover { background: #f7f8f8; }
-        .stack > * + * { margin-top: .75rem; }
+        .btn-primary { background: var(--brass); color: var(--on-brass); }
+        .btn-primary:hover { background: var(--brass-press); }
+        .btn-outline { background: var(--recess); color: var(--text); }
+        .btn-outline:hover { background: var(--recess-deep); }
+        .card .btn-outline { background: var(--now-raised); color: var(--on-now); }
+        .card .btn-outline:hover { background: var(--now-line); }
+        .btn-google { background: var(--google); color: var(--on-google); box-shadow: inset 0 0 0 1px var(--google-line); }
+        :focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+        .stack > * + * { margin-top: 12px; }
+        .field { display: grid; gap: 5px; }
+        .field input {
+            width: 100%;
+            min-height: 52px;
+            padding: 0 12px;
+            border: 1.5px solid var(--now-line);
+            border-radius: 8px;
+            background: var(--ground);
+            color: var(--text);
+            font: 500 1.0625rem/1.4 var(--ui);
+        }
+        .details { margin: 22px 0; padding: 14px 16px; background: var(--now-raised); }
+        .details dt { color: var(--on-now-soft); font-size: .9375rem; }
+        .details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+        .details dd + dt { margin-top: 12px; }
     </style>
 </head>
 <body>

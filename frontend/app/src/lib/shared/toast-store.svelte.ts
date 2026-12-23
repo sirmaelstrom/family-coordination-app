@@ -54,7 +54,7 @@ export function toasts(): readonly Toast[] {
   return store.items;
 }
 
-/** Push a toast. Auto-dismisses after `durationMs` (default 3.5s; 0 = sticky). */
+/** Push a toast. Goes by itself after `durationMs` on screen (default 3.5s; 0 = sticky). */
 export function showToast(toast: ShowToastInput): number {
   const id = nextId++;
   const action: ToastAction | undefined =
@@ -70,15 +70,38 @@ export function showToast(toast: ShowToastInput): number {
     durationMs: toast.durationMs ?? DEFAULT_DURATION_MS,
     action,
   };
-  store.items = [...store.items, full];
-  if (full.durationMs > 0) {
-    setTimeout(() => dismissToast(id), full.durationMs);
-  }
+  // The same failure again is one message, with its time started over.
+  const same = (t: Toast) => t.kind === 'error' && full.kind === 'error' && t.message === full.message && !t.action && !action;
+  store.items = [...store.items.filter((t) => !same(t)), full];
+  startClocks();
   return id;
+}
+
+/**
+ * What is on screen: the latest message, and above it the oldest failure still to be read. A failure is never covered
+ * by better news, and the next one waits its turn.
+ */
+export function shownToasts(): readonly Toast[] {
+  const latest = store.items.at(-1);
+  const failure = store.items.find((t) => t.kind === 'error');
+  return store.items.filter((t) => t === failure || (t === latest && t.kind !== 'error'));
+}
+
+const ticking = new Set<number>();
+/** A failure's time starts when it is on screen; any other message's starts at once. */
+function startClocks(): void {
+  const shown = shownToasts();
+  for (const t of store.items) {
+    if (ticking.has(t.id) || t.durationMs <= 0 || (t.kind === 'error' && !shown.includes(t))) continue;
+    ticking.add(t.id);
+    setTimeout(() => dismissToast(t.id), t.durationMs);
+  }
 }
 
 export function dismissToast(id: number): void {
   store.items = store.items.filter((t) => t.id !== id);
+  ticking.delete(id);
+  startClocks();
 }
 
 /** Run a toast's action then dismiss it (shopping-list convention). */

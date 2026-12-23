@@ -55,8 +55,8 @@
     width: var(--size, 24px);
     height: var(--size, 24px);
     border-radius: 50%;
-    background: var(--color-primary);
-    color: #fff;
+    background: var(--now-raised);
+    color: var(--on-now);
     font-size: calc(var(--size, 24px) * 0.4);
     font-weight: 600;
     overflow: hidden;

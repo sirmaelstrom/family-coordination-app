@@ -14,7 +14,6 @@ vi.mock('./api', async () => {
     listRecipes: vi.fn(),
     listConnectedRecipes: vi.fn(),
     toggleFavorite: vi.fn(),
-    deleteRecipe: vi.fn(),
     getConnections: vi.fn(),
   };
 });
@@ -22,7 +21,7 @@ vi.mock('./api', async () => {
 vi.mock('#lib/shared/toast-store.svelte.ts', () => ({ showToast: vi.fn() }));
 
 import { recipeListStore } from './recipeListStore.svelte';
-import { ApiError, listRecipes, toggleFavorite, deleteRecipe } from './api';
+import { ApiError, listRecipes, toggleFavorite } from './api';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
 import type { RecipeListDto } from './types';
 
@@ -101,59 +100,26 @@ describe('recipeListStore load-race contracts', () => {
     expect(recipeListStore.error).toBeNull();
   });
 
-  it('deleteRecipe retires an in-flight load so the card is not resurrected', async () => {
-    recipeListStore.recipes = dto(['doomed']).recipes;
-    const inflight = deferred<RecipeListDto>();
-    // Fixture change (41337b6f): the owed re-load at settle answers with the post-delete truth.
-    vi.mocked(listRecipes).mockReturnValueOnce(inflight.promise).mockResolvedValueOnce(dto([]));
-    vi.mocked(deleteRecipe).mockResolvedValueOnce(undefined);
-
-    const loadPromise = recipeListStore.load();
-    await recipeListStore.deleteRecipe(1);
-    expect(recipeListStore.recipes).toEqual([]);
-
-    inflight.resolve(dto(['doomed'])); // the earlier load still carries the deleted recipe
-    await loadPromise;
-
-    expect(recipeListStore.recipes).toEqual([]);
-    expect(listRecipes).toHaveBeenCalledTimes(2);
-    expect(recipeListStore.error).toBeNull();
-  });
-
   // ── 41337b6f: loads are serialized against pending writes ──────────────────────────────
 
   it('a load requested DURING a pending write is deferred, then runs once at settle (the fca#103 residual)', async () => {
-    recipeListStore.recipes = dto(['doomed', 'kept']).recipes;
-    const del = deferred<void>();
-    vi.mocked(deleteRecipe).mockReturnValueOnce(del.promise);
-    vi.mocked(listRecipes).mockResolvedValueOnce(dto(['kept']));
+    recipeListStore.recipes = dto(['kept']).recipes;
+    recipeListStore.favoriteIds = new Set();
+    const post = deferred<{ isFavorite: boolean }>();
+    vi.mocked(toggleFavorite).mockReturnValueOnce(post.promise);
+    vi.mocked(listRecipes).mockResolvedValueOnce(dto(['kept'], [1]));
 
-    const deleting = recipeListStore.deleteRecipe(1);
-    // A liveness tick / search while the DELETE is pending: before, this GET was dispatched with a
-    // current id and could answer with the pre-delete list before the DELETE's response.
+    const toggling = recipeListStore.toggleFavorite(1);
+    // A liveness tick / search while the POST is pending: before, this GET was dispatched with a
+    // current id and could answer with the pre-write list before the POST's response.
     await recipeListStore.load();
     expect(listRecipes).not.toHaveBeenCalled();
-    expect(recipeListStore.recipes.map((r) => r.name)).toEqual(['kept']);
+    expect(recipeListStore.favoriteIds.has(1)).toBe(true);
 
-    del.resolve();
-    await deleting;
+    post.resolve({ isFavorite: true });
+    await toggling;
     expect(listRecipes).toHaveBeenCalledTimes(1);
-    expect(recipeListStore.recipes.map((r) => r.name)).toEqual(['kept']);
-  });
-
-  it('a failed delete puts back only its own card — at its index — keeping what changed meanwhile', async () => {
-    recipeListStore.recipes = dto(['a', 'b', 'c']).recipes; // ids 1, 2, 3
-    const del = deferred<void>();
-    vi.mocked(deleteRecipe).mockReturnValueOnce(del.promise).mockResolvedValueOnce(undefined);
-
-    const failing = recipeListStore.deleteRecipe(2);
-    await recipeListStore.deleteRecipe(3); // another write lands while the first is pending
-    expect(recipeListStore.recipes.map((r) => r.name)).toEqual(['a']);
-
-    del.reject(new TypeError('Failed to fetch')); // network: undo, no reconcile
-    await failing;
-    expect(recipeListStore.recipes.map((r) => r.name)).toEqual(['a', 'b']);
-    expect(listRecipes).not.toHaveBeenCalled();
+    expect(recipeListStore.favoriteIds.has(1)).toBe(true);
   });
 
   it('a 5xx favorite flips back with an error toast and no refetch; a 409 refetches', async () => {
@@ -182,16 +148,6 @@ describe('recipeListStore load-race contracts', () => {
     post.resolve({ isFavorite: true });
     await first;
     expect(recipeListStore.favoriteIds.has(1)).toBe(true);
-  });
-
-  it('the delete success toast shows only on success', async () => {
-    recipeListStore.recipes = dto(['a']).recipes;
-    vi.mocked(deleteRecipe).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await recipeListStore.deleteRecipe(1);
-    expect(showToast).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'success' }));
-    vi.mocked(deleteRecipe).mockResolvedValueOnce(undefined);
-    await recipeListStore.deleteRecipe(1);
-    expect(showToast).toHaveBeenLastCalledWith({ message: 'Recipe deleted.', kind: 'success' });
   });
 
   it('a superseded load must not surface its error either', async () => {

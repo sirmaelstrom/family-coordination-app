@@ -20,19 +20,3 @@ const RECIPE_TYPE_SHORT: Record<RecipeType, string> = {
 export function recipeTypeShort(type: RecipeType): string {
   return RECIPE_TYPE_SHORT[type] ?? type;
 }
-
-/** Chip accent color per type (mirrors RecipeCard.razor GetTypeColor). */
-export function recipeTypeColor(type: RecipeType): string {
-  switch (type) {
-    case 'dessert':
-      return 'var(--color-secondary)';
-    case 'beverage':
-      return 'var(--color-info)';
-    case 'breakfast':
-      return 'var(--color-warning)';
-    case 'appetizer':
-      return 'var(--color-primary-soft)';
-    default:
-      return 'var(--color-text-muted)';
-  }
-}
