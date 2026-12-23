@@ -22,6 +22,23 @@ export function adoptItem(
   if (row && row !== held && row.version === sentVersion) Object.assign(row, updated);
 }
 
+/**
+ * Adopt a row READ back from the server after a check-off's 409. Unlike a PATCH answer it can also carry someone
+ * else's change. When it does, the shown row is REPLACED and the held object keeps its old token: an edit dialog
+ * opened on that object still shows the old values, so its save must 409 rather than overwrite the change (rule 2).
+ */
+export function adoptReadBack(
+  rows: ShoppingListItemDto[] | undefined,
+  held: ShoppingListItemDto,
+  fresh: ShoppingListItemDto,
+  sentVersion: number,
+): void {
+  const same = (['name', 'quantity', 'unit', 'category'] as const).every((k) => held[k] === fresh[k]);
+  if (same) return adoptItem(rows, held, fresh, sentVersion);
+  const at = rows?.findIndex((i) => i.id === fresh.id && i.version === sentVersion) ?? -1;
+  if (rows && at >= 0) rows[at] = fresh;
+}
+
 /** What this tab sent for one moved item, and the token it held for it. */
 export interface ReorderSent {
   heldVersion: number;

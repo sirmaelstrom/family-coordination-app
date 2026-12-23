@@ -9,6 +9,7 @@
   import { startLiveness } from '#lib/liveness.ts';
   import { ShoppingListState } from './lib/shoppingListState.svelte';
   import CategorySection from './lib/components/CategorySection.svelte';
+  import WaitingStatus from './lib/components/WaitingStatus.svelte';
   import HeaderBar, { type MenuAction } from './lib/components/HeaderBar.svelte';
   import ItemDialog, { type ItemFormValue } from './lib/components/ItemDialog.svelte';
   import { nextAddAttempt, openAddAttempt, reopenAddAttempt, type AddAttempt } from './lib/addRequest';
@@ -367,6 +368,8 @@
       </button>
     </div>
   {/if}
+
+  <WaitingStatus />
 
   {#if loading && !list}
     <div class="sl-loading">Loading…</div>

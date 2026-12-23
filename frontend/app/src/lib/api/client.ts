@@ -148,8 +148,8 @@ export async function apiFetch<T>(
 }
 
 /** GET → parsed JSON. */
-export function apiGet<T>(url: string): Promise<T> {
-  return apiFetch<T>(url);
+export function apiGet<T>(url: string, signal?: AbortSignal): Promise<T> {
+  return apiFetch<T>(url, signal ? { signal } : undefined);
 }
 
 /**
@@ -157,9 +157,10 @@ export function apiGet<T>(url: string): Promise<T> {
  * Content-Type: application/json — including on DELETE (the house
  * version-in-body pattern); omitted ⇒ no body at all.
  */
-export function apiSend<T>(url: string, method: string, body?: unknown): Promise<T> {
+export function apiSend<T>(url: string, method: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   return apiFetch<T>(url, {
     method,
+    ...(signal ? { signal } : {}),
     ...(body === undefined
       ? {}
       : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),

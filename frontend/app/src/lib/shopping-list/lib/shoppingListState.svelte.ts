@@ -42,7 +42,8 @@ import {
 } from './api';
 import type { ClearCheckedSnapshot } from './api';
 import { clearedNotice } from './clearChecked.ts';
-import { adoptItem, adoptReorderVersions } from './itemSync';
+import { adoptItem, adoptReadBack, adoptReorderVersions } from './itemSync';
+import { WAIT_CUE_MS } from './waitingCue.svelte.ts';
 import {
   classifyFailure,
   Resource,
@@ -66,6 +67,80 @@ interface LoadedList {
 const ITEM_CHANGED = 'That item changed — the list was refreshed.';
 const ITEM_GONE = "That item couldn't be updated — the list was refreshed.";
 const LIST_CHANGED = 'That list changed — refreshed.';
+
+/**
+ * A check-off on weak signal: each try is bounded, and one that fails on the network is resent at most twice, always
+ * with the token the tap read. The server's xmin check refuses that token once ANY write has landed (ours or another
+ * shopper's), so a resend can never overwrite a newer change. A 5xx counts as a network failure (a restarting server
+ * or proxy answers one). Worst case ≈ 3×6 s + 4 s.
+ */
+const CHECK_TRY_MS = 6_000;
+const CHECK_RETRY_GAPS_MS = [1_000, 3_000];
+
+/**
+ * A check-off waiting on the network. `stop()` (the shopper took the tick back) aborts the request in flight and
+ * ends a wait between tries at once. Aborting frees the connection; it does NOT prove the server never got the
+ * request — so every stop is followed by a reload (reload: 'on-error').
+ *
+ * A stop only counts once the row says "Not saved yet" (WAIT_CUE_MS). Before that the first answer is probably on
+ * its way: aborting it would race the reload against the server's own commit, and a quick double tap on good
+ * signal could show an unticked row the server holds as ticked.
+ */
+class CheckIntent {
+  cancelled = false;
+  #stoppable = false;
+  #current: AbortController | null = null;
+  #wake: (() => void) | null = null;
+  readonly #ripen: ReturnType<typeof setTimeout>;
+
+  constructor(readonly target: boolean) {
+    this.#ripen = setTimeout(() => (this.#stoppable = true), WAIT_CUE_MS);
+  }
+
+  stop(): void {
+    if (!this.#stoppable) return;
+    this.cancelled = true;
+    this.#current?.abort(new Error('The shopper took the tick back.'));
+    this.#wake?.();
+  }
+
+  /** The check-off settled. */
+  end(): void {
+    clearTimeout(this.#ripen);
+  }
+
+  /**
+   * One request, really cancelled (not abandoned) when it outlives `ms` or the intent is stopped: the signal reaches
+   * fetch, which rejects. An expired sign-in stays unsettled on purpose (apiFetch is leaving for the login page), so
+   * it is never resent and never reported as a failure.
+   */
+  async within<T>(send: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+    const ctl = new AbortController();
+    this.#current = ctl;
+    const timer = setTimeout(() => ctl.abort(new Error('The request timed out.')), ms);
+    try {
+      return await send(ctl.signal);
+    } finally {
+      clearTimeout(timer);
+      if (this.#current === ctl) this.#current = null;
+    }
+  }
+
+  /** The gap before a resend; a stop ends it at once. */
+  pause(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(done, ms);
+      const self = this;
+      function done() {
+        clearTimeout(timer);
+        self.#wake = null;
+        resolve();
+      }
+      this.#wake = done;
+      if (this.cancelled) done();
+    });
+  }
+}
 
 /** What an Undo of a check did: a write's outcome, or why it wrote nothing. */
 export type UndoOutcome = MutationOutcome | 'switching' | 'other-list' | 'gone' | 'unchecked';
@@ -92,6 +167,8 @@ export class ShoppingListState {
   #awaitingRefresh = $state<ReadonlySet<number>>(new Set());
   /** List ids that answered 404 since the last list loaded — the fallback never picks one twice. */
   #fallbackTried = new Set<number>();
+  /** Check-offs waiting on the network, by item id: a tap the other way on a row marked "Not saved yet" stops one. */
+  #checkIntents = new Map<number, CheckIntent>();
   /** True once the current detail load reached an end (commit or error) — a load a write RETIRED did not. */
   #loadEnded = false;
   /** A detail load answered 404 for this list and waits on fresh summaries to pick a fallback. */
@@ -269,24 +346,92 @@ export class ShoppingListState {
 
   // ── Item writes ─────────────────────────────────────────────────────────────
 
-  /** Check / uncheck an item. Resolves to the write's outcome ('ok' → the caller may offer Undo). */
+  /**
+   * Check / uncheck an item. Resolves to the write's outcome ('ok' → the caller may offer Undo). While it waits the
+   * row shows the tap and stays pending (never shown as saved). A tap the other way once the row says "Not saved yet"
+   * takes it back; whatever the outcome, a failure reloads the list so the row converges on what the server holds.
+   */
   async setChecked(item: ShoppingListItemDto, target: boolean): Promise<MutationOutcome> {
     const listId = this.#shownListId();
+    const waiting = this.#checkIntents.get(item.id);
+    if (waiting && waiting.target !== target && this.list?.id === listId) waiting.stop();
     if (!this.list || listId == null || this.#isPending(item.id)) return 'skipped';
     const prev = { isChecked: item.isChecked, checkedAt: item.checkedAt };
     const sentVersion = item.version;
-    return this.#mutate({
-      key: item.id,
-      optimistic: () => {
-        item.isChecked = target;
-        item.checkedAt = target ? new Date().toISOString() : null;
-        return () => Object.assign(item, prev);
-      },
-      call: () => patchItem(listId, item.id, { isChecked: target, version: sentVersion }),
-      commit: (updated) => adoptItem(this.#rowsOf(listId), item, updated, sentVersion),
-      // 409 (the item changed since this tab read it) / 404 (it's gone) → undo, notice, refresh.
-      messages: { conflict: ITEM_CHANGED, rejected: ITEM_GONE, failed: "Couldn't update that item right now." },
-    });
+    const intent = new CheckIntent(target);
+    const messages: { conflict?: string; rejected: string; failed?: string } = {
+      conflict: ITEM_CHANGED,
+      rejected: ITEM_GONE,
+      failed: "Couldn't update that item right now.",
+    };
+    this.#checkIntents.set(item.id, intent);
+    try {
+      return await this.#mutate({
+        key: item.id,
+        optimistic: () => {
+          item.isChecked = target;
+          item.checkedAt = target ? new Date().toISOString() : null;
+          return () => Object.assign(item, prev);
+        },
+        call: async () => {
+          try {
+            return await this.#sendCheck(listId, item.id, target, sentVersion, intent);
+          } catch (e) {
+            if (intent.cancelled) messages.failed = messages.conflict = undefined; // taken back: nothing to report
+            throw e;
+          }
+        },
+        commit: ({ row, readBack }) =>
+          (readBack ? adoptReadBack : adoptItem)(this.#rowsOf(listId), item, row, sentVersion),
+        // Any failure may have reached the server (a lost answer, a late request): reload to show what it holds.
+        reload: 'on-error',
+        messages,
+      });
+    } finally {
+      intent.end();
+      if (this.#checkIntents.get(item.id) === intent) this.#checkIntents.delete(item.id);
+    }
+  }
+
+  /**
+   * Send one check-off: bounded tries, resent only after a network failure, only with the token the tap read, and
+   * only while the shopper still wants it on the list it was made on. A 409 after a try that may have landed is
+   * not a resend's cue: read the row, and if the server already holds what the shopper asked for, that is the answer.
+   */
+  async #sendCheck(
+    listId: number,
+    id: number,
+    target: boolean,
+    version: number,
+    intent: CheckIntent,
+  ): Promise<{ row: ShoppingListItemDto; readBack: boolean }> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const row = await intent.within(
+          (signal) => patchItem(listId, id, { isChecked: target, version }, signal),
+          CHECK_TRY_MS,
+        );
+        return { row, readBack: false };
+      } catch (e) {
+        if (intent.cancelled) throw e;
+        const kind = classifyFailure(e);
+        if (kind === 'conflict') {
+          // A 409 on ANY try may be our own write: a resend of ours, or the browser's own replay of a PATCH whose
+          // connection dropped. Read the row (a read, never a resend): if it holds what the shopper asked for,
+          // that is the answer; otherwise someone else's change stands and this is a conflict. A read that fails
+          // throws its own error ('failed'): the row's state is unknown, so nothing may say someone changed it.
+          const fresh = await intent.within((signal) => getList(listId, signal), CHECK_TRY_MS);
+          const row = fresh.items.find((i) => i.id === id);
+          if (row && row.isChecked === target) return { row, readBack: true };
+          throw e;
+        }
+        if (kind !== 'failed') throw e;
+        const gap = CHECK_RETRY_GAPS_MS[attempt];
+        if (gap === undefined) throw e;
+        await intent.pause(gap);
+        if (intent.cancelled || this.currentListId !== listId || this.list?.id !== listId) throw e;
+      }
+    }
   }
 
   /**

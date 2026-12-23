@@ -133,7 +133,11 @@ describe('ShoppingListState on one Resource (41337b6f slice 8)', () => {
     vi.mocked(patchItem).mockRejectedValueOnce(new ApiError(409, 'stale'));
     const refresh = deferred<ShoppingListDto>();
     vi.mocked(listLists).mockResolvedValue([summary(1)]);
-    vi.mocked(getList).mockReturnValueOnce(refresh.promise);
+    // A 409 is read back first (it may be our own write, replayed): the row shows someone
+    // else's change and is still unchecked, so it stays a conflict; the refresh after it is the deferred one.
+    vi.mocked(getList)
+      .mockResolvedValueOnce(listDto(1, [item(1, { isChecked: false, version: 12 })]))
+      .mockReturnValueOnce(refresh.promise);
     try {
       expect(await sl.setChecked(sl.list!.items[0], true)).toBe('conflict');
       expect(sl.list!.items[0].isChecked).toBe(false);
