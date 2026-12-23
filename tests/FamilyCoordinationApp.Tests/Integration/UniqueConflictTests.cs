@@ -18,9 +18,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// after 2 retry warnings; with a misspelled name in <see cref="IdGenerationHelper.RetryableConstraints"/> the
 /// existence test is red naming it.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class UniqueConflictTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class UniqueConflictTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int HouseholdId = 1;
     private static readonly DateTime Now = new(2026, 10, 13, 12, 0, 0, DateTimeKind.Utc);

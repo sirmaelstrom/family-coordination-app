@@ -13,9 +13,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// lifecycle, the in-use probe, the member list + add outcomes + the self/cross-household guards, the 401 gate, and
 /// the M1 cross-household isolation invariant (a household-A caller can neither read nor mutate household-B rows).
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class SettingsEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class SettingsEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -21,9 +21,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// wiring is exercised here by resolving the host's CONFIGURED <c>GoogleOptions</c> and firing the event it
 /// carries — if the hook is ever dropped from <c>Program.cs</c>, the write stops happening and this goes red.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class LoginProfileWiringTests(PostgresContainerFixture postgres)
+public sealed class LoginProfileWiringTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     [Theory]
     [InlineData("signin@a.test")]

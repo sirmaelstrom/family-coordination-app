@@ -9,9 +9,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// caller's profile row (<c>LastLoginAt</c> / <c>PictureUrl</c> / <c>Initials</c> + <c>SaveChangesAsync</c>) each
 /// time it evaluated — that refresh now happens once per sign-in in <see cref="LoginProfileService"/>.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class AuthorizationIsReadOnlyTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class AuthorizationIsReadOnlyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

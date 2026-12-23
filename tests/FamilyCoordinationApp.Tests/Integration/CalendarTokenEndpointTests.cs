@@ -11,9 +11,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FamilyCoordinationApp.Tests.Integration;
 
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class CalendarTokenEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class CalendarTokenEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -13,9 +13,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// PostgresDbContextFactory"/>), the GET view reports <c>hasWebhook:true</c> with the URL ABSENT from the
 /// response body (MN7), and <c>webhookAction:"clear"</c> flips it back to <c>hasWebhook:false</c>.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class DigestSettingsIntegrationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class DigestSettingsIntegrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

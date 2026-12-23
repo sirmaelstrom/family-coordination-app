@@ -24,9 +24,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <c>dueState</c>/<c>colorTier</c> are camelCase (JsonStringEnumConverter). These mirror the frozen
 /// <c>types.ts</c> board contract.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreOneOffDueDateTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreOneOffDueDateTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

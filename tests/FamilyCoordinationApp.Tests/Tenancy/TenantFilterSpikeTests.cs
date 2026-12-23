@@ -180,9 +180,8 @@ public sealed class TenantFilterSpikeInMemoryTests : TenantFilterSpikeCases
 }
 
 /// <summary>(a) and (b) on real Postgres, plus (c): Include, ExecuteUpdate, ExecuteDelete and the SQL text.</summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class TenantFilterSpikeNpgsqlTests(PostgresContainerFixture postgres) : TenantFilterSpikeCases, IAsyncLifetime
+public sealed class TenantFilterSpikeNpgsqlTests(PostgresContainerFixture postgres) : TenantFilterSpikeCases, IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private DbContextOptions<SpikeContext>? _options;
 

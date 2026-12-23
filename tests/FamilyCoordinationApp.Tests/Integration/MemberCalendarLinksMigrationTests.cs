@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// the active one readable while the revoked ones stay refused. The startup migration tests begin from an empty
 /// database, so they cannot show this.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class MemberCalendarLinksMigrationTests(PostgresContainerFixture postgres)
+public sealed class MemberCalendarLinksMigrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     private const string PreviousMigration = "20261012134000_AddMealPlanWeekUniqueIndex";
 

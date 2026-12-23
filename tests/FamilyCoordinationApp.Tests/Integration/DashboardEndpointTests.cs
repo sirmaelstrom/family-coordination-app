@@ -21,9 +21,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// The chore-snooze guard on up-for-grabs is unit-tested separately in <c>ChoreHomeStatsTests</c>; here we assert
 /// the reducer is wired through the real board.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class DashboardEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class DashboardEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

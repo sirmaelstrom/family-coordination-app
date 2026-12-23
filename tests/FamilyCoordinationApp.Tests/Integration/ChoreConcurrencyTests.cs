@@ -14,9 +14,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <c>POST /claim</c> with the SAME stale version. Exactly one must win (200) and exactly one must lose (409).
 /// Never two 200s (= last-write-wins, the bug this harness exists to catch); never two 409s.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreConcurrencyTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreConcurrencyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

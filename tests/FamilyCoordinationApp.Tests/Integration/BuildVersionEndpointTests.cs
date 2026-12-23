@@ -9,9 +9,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// /health/version is what the pull deploy (deploy/host/fca-apply) and publish.yml's confirm job read back to know the
 /// new build is answering: anonymous, outside the setup redirect, and naming the commit the image was built from.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class BuildVersionEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class BuildVersionEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
 

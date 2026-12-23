@@ -19,9 +19,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// the load-bearing concurrency guarantee (E1), reusing the exact <see cref="SaveBarrier"/> /
 /// <see cref="GatedPostgresDbContextFactory"/> mechanism as the co-sign race.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class MultiPersonRosterTests(PostgresContainerFixture postgres)
+public sealed class MultiPersonRosterTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     private static readonly DateTime T0 = new(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
 

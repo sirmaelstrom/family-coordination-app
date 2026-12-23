@@ -16,9 +16,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// include under the Tenant filter. Negative control: put the bypass back on the base query, and the non-admin sees
 /// another household's author.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class FeedbackTenancyTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class FeedbackTenancyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

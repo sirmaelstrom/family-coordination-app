@@ -5,7 +5,6 @@ using FamilyCoordinationApp.Services.AgentAccess;
 using FamilyCoordinationApp.Services.Interfaces;
 using FamilyCoordinationApp.Tenancy;
 using FluentAssertions;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,9 +16,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// simultaneous identical key, the changed payload), one transaction per write (rollback, dry runs that write
 /// nothing), household isolation, and the week's list built from scaled meals.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class AgentCommandsTests : IAsyncLifetime
+public sealed class AgentCommandsTests : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     // The outbound fetch goes to a local fake site; its URL checks still run (see FakeWebServer).
     private readonly FakeWebServer _web = new();
@@ -27,12 +25,12 @@ public sealed class AgentCommandsTests : IAsyncLifetime
     private readonly ChoresWebAppFactory _factory;
     // Inert until a test arms it: then the next commit lands and its acknowledgement is lost.
     private readonly LostCommitAck _lostCommitAck = new();
-    private UploadFiles _uploads = null!;
+    private readonly UploadFiles _uploads = new();
 
     public AgentCommandsTests(PostgresContainerFixture postgres)
     {
         _fetcher = _web.CreateFetcher();
-        _factory = new(postgres) { Fetcher = _fetcher, DbInterceptor = _lostCommitAck };
+        _factory = new(postgres) { Fetcher = _fetcher, WebRoot = _uploads.WebRoot, DbInterceptor = _lostCommitAck };
     }
 
     // A Monday well clear of the fixture's seeded data.
@@ -46,15 +44,14 @@ public sealed class AgentCommandsTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _factory.EnsureSeededAsync();
-        _uploads = new UploadFiles(_factory.Services.GetRequiredService<IWebHostEnvironment>().WebRootPath);
     }
 
     public async Task DisposeAsync()
     {
-        _uploads.DeleteNew();
         await _factory.DisposeAsync();
         await _web.DisposeAsync();
         _fetcher.Dispose();
+        _uploads.Dispose();
     }
 
     private async Task<T> As<T>(int householdId, int userId, Func<AgentCommands, Task<T>> run)
@@ -457,7 +454,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         path.Should().MatchRegex($"^/uploads/{A}/[0-9a-f-]{{36}}\\.png$", "the server's copy in the caller household's directory, never the remote URL");
         created.Result.Image.Should().Be(new AgentImage("image/png", FakeWebServer.Png.Length));
         (await StoredImagePathAsync(A, created.Result.RecipeId!.Value)).Should().Be(path);
-        _uploads.New().Should().Equal(path);
+        _uploads.All().Should().Equal(path);
         File.ReadAllBytes(_uploads.FullPath(path!)).Should().Equal(FakeWebServer.Png);
         (await As(A, UserA, c => c.GetRecipeAsync(created.Result.RecipeId!.Value))).ImagePath.Should().Be(path);
         (await As(A, UserA, c => c.SearchRecipesAsync(new SearchRecipesInput("Pie with a picture", null, null)))).Recipes.Single().HasImage.Should().BeTrue();
@@ -477,7 +474,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         (await create.Should().ThrowAsync<DomainValidationException>()).Which.ClientMessage
             .Should().Match(realImageBytes ? "*text/html, not an image*Nothing was saved*" : "*did not return a JPEG, PNG, GIF or WebP*Nothing was saved*");
         (await CountsAsync(A)).Should().Be(before, "no recipe and no operation record");
-        _uploads.New().Should().BeEmpty();
+        _uploads.All().Should().BeEmpty();
     }
 
     [Theory]
@@ -498,7 +495,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         await set.Should().ThrowAsync<DomainValidationException>().WithMessage("*Nothing was saved*");
         _web.Requests.Should().BeEmpty("the URL is refused before a connection is made");
         (await CountsAsync(A)).Should().Be(before);
-        _uploads.New().Should().BeEmpty();
+        _uploads.All().Should().BeEmpty();
     }
 
     [Fact]
@@ -519,7 +516,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
 
         (await CountsAsync(A)).Should().Be(before);
         (await StoredImagePathAsync(A, chili)).Should().BeNull();
-        _uploads.New().Should().BeEmpty();
+        _uploads.All().Should().BeEmpty();
     }
 
     [Fact]
@@ -541,7 +538,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         _web.Requests.Should().HaveCount(2);
         (await CountsAsync(A)).Should().Be(before, "no recipe and no operation record");
         (await StoredImagePathAsync(A, chili)).Should().BeNull();
-        _uploads.New().Should().BeEmpty("a dry run writes no file");
+        _uploads.All().Should().BeEmpty("a dry run writes no file");
 
         // The same keys then commit for real: a dry run never claims them.
         (await As(A, UserA, c => c.SetRecipeImageAsync(new SetRecipeImageInput(chili, ImageUrl, null), "img-dry-set-01", false))).Replayed.Should().BeFalse();
@@ -556,7 +553,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         var first = await As(A, UserA, c => c.CreateRecipeAsync(Chili("Retry pie") with { ImageUrl = ImageUrl }, "img-retry-create", false));
         var firstSet = await As(A, UserA, c => c.SetRecipeImageAsync(new SetRecipeImageInput(chili, ImageUrl, null), "img-retry-set-1", false));
         var counts = await CountsAsync(A);
-        var files = _uploads.New();
+        var files = _uploads.All();
         files.Should().HaveCount(2);
         _web.Requests.Should().HaveCount(2);
 
@@ -568,7 +565,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         retrySet.Replayed.Should().BeTrue();
         retrySet.Result.Should().BeEquivalentTo(firstSet.Result);
         _web.Requests.Should().HaveCount(2, "a retry is answered from its record before any fetch");
-        _uploads.New().Should().Equal(files, "and writes no second file");
+        _uploads.All().Should().Equal(files, "and writes no second file");
         (await CountsAsync(A)).Should().Be(counts);
 
         // The same key with another image URL is a different change.
@@ -600,7 +597,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         var stale = () => As(A, UserA, c => c.SetRecipeImageAsync(new SetRecipeImageInput(chili, "http://images.test/pie.jpg", added.Result.Version!.Value - 1), "img-set-stale-1", false));
         await stale.Should().ThrowAsync<ConcurrencyConflictException>();
         (await StoredImagePathAsync(A, chili)).Should().Be(first);
-        _uploads.New().Should().Equal(first);
+        _uploads.All().Should().Equal(first);
 
         // The current version replaces it; the old file is kept.
         var current = (await As(A, UserA, c => c.GetRecipeAsync(chili))).Version;
@@ -610,7 +607,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         replaced.Result.ImagePath.Should().MatchRegex($"^/uploads/{A}/.+\\.jpg$");
         replaced.Result.Version.Should().NotBe(current);
         (await StoredImagePathAsync(A, chili)).Should().Be(replaced.Result.ImagePath);
-        _uploads.New().Should().BeEquivalentTo([first, replaced.Result.ImagePath]);
+        _uploads.All().Should().BeEquivalentTo([first, replaced.Result.ImagePath]);
     }
 
     [Fact]
@@ -633,7 +630,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         dryFresh.Result.Outcome.Should().Be("replaced");
 
         (await StoredImagePathAsync(A, chili)).Should().Be(first);
-        _uploads.New().Should().Equal(first);
+        _uploads.All().Should().Equal(first);
     }
 
     // ── A commit that lands while its acknowledgement is lost (quest c001677c) ───────────────
@@ -656,14 +653,14 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         // The write did commit: the recipe names the stored file, so the file must still be there.
         var stored = await StoredImagePathAsync(A, chili);
         stored.Should().MatchRegex($"^/uploads/{A}/[0-9a-f-]{{36}}\\.png$");
-        _uploads.New().Should().Equal(stored);
+        _uploads.All().Should().Equal(stored);
         File.ReadAllBytes(_uploads.FullPath(stored!)).Should().Equal(FakeWebServer.Png);
 
         // The retry the tool error asks for replays the committed result, whose image is a real file.
         var retry = await As(A, UserA, c => c.SetRecipeImageAsync(input, "img-lostack-set1", false));
         retry.Replayed.Should().BeTrue();
         retry.Result.ImagePath.Should().Be(stored);
-        _uploads.New().Should().Equal(stored);
+        _uploads.All().Should().Equal(stored);
         _web.Requests.Should().HaveCount(1, "the replay fetched nothing");
     }
 
@@ -684,12 +681,12 @@ public sealed class AgentCommandsTests : IAsyncLifetime
             stored = await db.Recipes.Where(r => r.HouseholdId == A && r.Name == "Lost-answer pie").Select(r => r.ImagePath).SingleAsync();
         }
         stored.Should().NotBeNull("the recipe committed with its image");
-        _uploads.New().Should().Equal(stored);
+        _uploads.All().Should().Equal(stored);
 
         var retry = await As(A, UserA, c => c.CreateRecipeAsync(input, "img-lostack-new1", false));
         retry.Replayed.Should().BeTrue();
         retry.Result.ImagePath.Should().Be(stored);
-        _uploads.New().Should().Equal(stored);
+        _uploads.All().Should().Equal(stored);
         await using var check = Raw();
         (await check.Recipes.CountAsync(r => r.HouseholdId == A && r.Name == "Lost-answer pie")).Should().Be(1);
     }
@@ -710,7 +707,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
         _web.Requests.Should().BeEmpty("the recipe is checked before anything is fetched");
         (await StoredImagePathAsync(A, chili)).Should().BeNull();
         (await CountsAsync(A)).Should().Be(beforeA);
-        _uploads.New().Should().BeEmpty();
+        _uploads.All().Should().BeEmpty();
     }
 
     [Fact]
@@ -728,7 +725,7 @@ public sealed class AgentCommandsTests : IAsyncLifetime
 
         preview.Name.Should().Be("Pumpkin pie");
         preview.ImageUrl.Should().Be("https://images.test/pumpkin.jpg");
-        _uploads.New().Should().BeEmpty("a preview stores nothing");
+        _uploads.All().Should().BeEmpty("a preview stores nothing");
     }
 
     [Fact]

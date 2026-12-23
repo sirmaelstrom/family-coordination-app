@@ -23,9 +23,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// fail with <c>42701 column already exists</c> / <c>42P07 relation already exists</c> — crashing a real prod
 /// deploy.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class MigrationIdempotencyTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class MigrationIdempotencyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private static readonly string[] GhostMigrationIds =
     [

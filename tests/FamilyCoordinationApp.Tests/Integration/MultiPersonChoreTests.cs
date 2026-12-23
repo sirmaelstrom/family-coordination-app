@@ -43,9 +43,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <see cref="FixedTimeProvider"/> (the HTTP host's clock is frozen and not advanceable per-call). This
 /// mirrors <see cref="ChoreServiceConcurrencyTests"/> exactly.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class MultiPersonChoreTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class MultiPersonChoreTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

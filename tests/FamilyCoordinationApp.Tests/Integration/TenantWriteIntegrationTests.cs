@@ -32,9 +32,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// saves and Bob's row changes; without <c>LoginProfileService</c>'s <c>RunAs</c> the sign-in profile does not
 /// persist.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class TenantWriteIntegrationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class TenantWriteIntegrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int A = ChoresWebAppFactory.HouseholdAId, B = ChoresWebAppFactory.HouseholdBId;
     private readonly ChoresWebAppFactory _factory = new(postgres);

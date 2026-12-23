@@ -22,9 +22,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// Negative control: without the user read's Tenant bypass, that read throws inside the catch and nothing is
 /// written. The <c>RunAs</c> control belongs to WP-03, where writes are checked.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class LoginProfileTenancyTests(PostgresContainerFixture postgres)
+public sealed class LoginProfileTenancyTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     [Fact]
     public async Task The_CreatingTicket_event_in_request_persists_the_profile()

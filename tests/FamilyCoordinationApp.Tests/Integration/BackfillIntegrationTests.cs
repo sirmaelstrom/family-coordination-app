@@ -13,9 +13,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// are unchanged. The seed is scoped to the caller's household (M1) — the pre-seeded fixture households are
 /// untouched.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class BackfillIntegrationTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class BackfillIntegrationTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

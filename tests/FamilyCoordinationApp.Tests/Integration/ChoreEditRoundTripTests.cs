@@ -22,9 +22,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// response (<c>OneOff</c>/<c>Fixed</c>/<c>Flexible</c>) while the request accepts camelCase; <c>daysOfWeek</c>
 /// is a lowercase CSV (e.g. <c>"monday"</c>).</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreEditRoundTripTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreEditRoundTripTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

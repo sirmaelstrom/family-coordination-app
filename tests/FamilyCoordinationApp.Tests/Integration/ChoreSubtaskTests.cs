@@ -12,9 +12,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// does NOT change the chore's <c>Version</c> (xmin), DELETE returns 204, and a cross-household caller is
 /// rejected. Subtasks are versionless / household-scoped (M1).
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ChoreSubtaskTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ChoreSubtaskTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

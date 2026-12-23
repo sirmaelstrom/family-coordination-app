@@ -24,9 +24,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// <para>Also here: the DI shape of the scoped factory, endpoint-coverage fact 6, fact 7 (the A1 guard) and the
 /// test-host source scan, each with an in-tree negative control.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class TenantPlumbingTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class TenantPlumbingTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ConcurrentQueue<RecordingTenantContext> _recorded = new();
     private ChoresWebAppFactory _factory = null!;

@@ -20,9 +20,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// branch without that ceremony. Requires Docker (Testcontainers Postgres) so the first-run-setup check and the
 /// authorization pipeline run against a real engine.</para>
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class DevAuthApiUnauthorizedTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class DevAuthApiUnauthorizedTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private DevAuthTestingWebAppFactory _factory = null!;
 

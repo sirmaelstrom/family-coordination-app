@@ -21,9 +21,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// paths keep the import family's 200-envelope contract (success:false + non-empty errorMessage), and a
 /// partial parse still returns partialData so the SPA can preview it.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class RecipeImportPreviewEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class RecipeImportPreviewEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly PreviewWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -20,9 +20,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// </list>
 /// Negative control: on the base tree each of the first three throws <see cref="ConcurrencyConflictException"/>.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class ConcurrencyOutcomeTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class ConcurrencyOutcomeTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private const int Inviting = 1;
     private const int Accepting = 2;

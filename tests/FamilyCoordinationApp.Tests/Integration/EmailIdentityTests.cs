@@ -20,9 +20,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FamilyCoordinationApp.Tests.Integration;
 
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class EmailIdentityTests(PostgresContainerFixture postgres)
+public sealed class EmailIdentityTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     [Fact]
     public async Task MixedCaseCookie_ResolvesWhitelistedLowercaseMember_ForMeAndPresence()

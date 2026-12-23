@@ -13,9 +13,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// cross-household isolation invariant (a household-B caller never sees or mutates household-A's plan), and the
 /// xmin concurrency contract — move / servings / remove refuse a stale token with a 409.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class MealPlanEndpointTests(PostgresContainerFixture postgres) : IAsyncLifetime
+public sealed class MealPlanEndpointTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>, IAsyncLifetime
 {
     private readonly ChoresWebAppFactory _factory = new(postgres);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

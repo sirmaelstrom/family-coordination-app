@@ -11,9 +11,8 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// on Sunday 2026-06-07 in Central time, so a server that dates by UTC, or by its own process-local
 /// <see cref="DateTime.Today"/>, lands on a different day (and a different meal-plan week) than chores does.
 /// </summary>
-[Collection(IntegrationCollection.Name)]
 [Trait("kind", "integration")]
-public sealed class HouseholdClockTests(PostgresContainerFixture postgres)
+public sealed class HouseholdClockTests(PostgresContainerFixture postgres) : IClassFixture<PostgresContainerFixture>
 {
     private static readonly DateTime LateSundayCentral = new(2026, 6, 8, 4, 30, 0, DateTimeKind.Utc);
     private static readonly DateOnly CentralToday = new(2026, 6, 7);

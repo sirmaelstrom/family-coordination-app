@@ -1,39 +1,25 @@
 namespace FamilyCoordinationApp.Tests.Integration;
 
 /// <summary>
-/// The files under the host's real <c>wwwroot/uploads</c>, as of construction, so a test can see exactly which files
-/// it wrote (<see cref="New"/>) and remove them afterwards (<see cref="DeleteNew"/>). Integration classes share one
-/// collection and run one at a time, so another class's files never appear mid-test. Nothing may be left, let alone
-/// committed, under <c>wwwroot/uploads/</c> (see <c>UploadsEndpoints</c>).
+/// A web root of a test's own, so it can see exactly which files its host wrote under <c>uploads</c>
+/// (<see cref="All"/>) while other test classes run beside it. Give <see cref="WebRoot"/> to
+/// <see cref="ChoresWebAppFactory.WebRoot"/>. Removed on dispose, after the host.
 /// </summary>
-public sealed class UploadFiles
+public sealed class UploadFiles : IDisposable
 {
-    private readonly string _root;
-    private readonly HashSet<string> _before;
+    public string WebRoot { get; } = Directory.CreateTempSubdirectory("fca-webroot-").FullName;
 
-    public UploadFiles(string webRootPath)
-    {
-        _root = Path.Combine(webRootPath, "uploads");
-        _before = All().ToHashSet(StringComparer.OrdinalIgnoreCase);
-    }
+    public string FullPath(string storedPath) => Path.Combine(WebRoot, storedPath.TrimStart('/'));
 
-    public string FullPath(string storedPath) => Path.Combine(_root, "..", storedPath.TrimStart('/'));
-
-    /// <summary>Files written since construction, as stored paths (<c>/uploads/{household}/{file}</c>).</summary>
-    public IReadOnlyList<string> New() =>
-        All().Where(f => !_before.Contains(f))
-            .Select(f => "/" + Path.GetRelativePath(Path.GetDirectoryName(_root)!, f).Replace('\\', '/'))
+    /// <summary>The files there now, as stored paths (<c>/uploads/{household}/{file}</c>).</summary>
+    public IReadOnlyList<string> All() =>
+        Directory.EnumerateFiles(WebRoot, "*", SearchOption.AllDirectories)
+            .Select(f => "/" + Path.GetRelativePath(WebRoot, f).Replace('\\', '/'))
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
-    public void DeleteNew()
+    public void Dispose()
     {
-        foreach (var file in All().Where(f => !_before.Contains(f)))
-        {
-            try { File.Delete(file); } catch { /* best-effort cleanup */ }
-        }
+        try { Directory.Delete(WebRoot, recursive: true); } catch { /* best-effort cleanup */ }
     }
-
-    private IEnumerable<string> All() =>
-        Directory.Exists(_root) ? Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories) : [];
 }
