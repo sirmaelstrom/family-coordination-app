@@ -25,6 +25,7 @@
   import RecipeDetailDrawer from './lib/components/RecipeDetailDrawer.svelte';
   import ImportDialog from './lib/components/ImportDialog.svelte';
   import ConfirmDialog from '#lib/shared/ConfirmDialog.svelte';
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
 
   interface Props {
     ctx: ShellContext;
@@ -78,6 +79,11 @@
     drawerOpen = false;
     // Keep drawerRecipe so the panel content doesn't flash during the close slide.
   }
+
+  backCloses('recipe', () => drawerOpen, () => {
+    deleteOpen = false; // its "Delete?" question sits on top of the drawer
+    closeDrawer();
+  });
 
   function handleEdit(recipeId: number): void {
     void goto(resolve('/recipes/edit/[id]', { id: String(recipeId) }));

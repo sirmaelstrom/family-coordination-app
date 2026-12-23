@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
+  import { dropReplayedClick } from '#lib/shared/dnd.ts';
   import type { ShellContext, CategoryDto, CategoryWriteRequest } from './lib/types';
   import { categoriesStore } from './lib/categoriesStore.svelte';
   import { formatDeletedDate } from './lib/dates';
@@ -122,6 +123,7 @@
         <ul
           class="set-list"
           use:dndzone={{ items: rows, flipDurationMs: 150, dropTargetStyle: {}, delayTouchStart: 250 }}
+          onclickcapture={dropReplayedClick}
           onconsider={handleConsider}
           onfinalize={handleFinalize}
         >

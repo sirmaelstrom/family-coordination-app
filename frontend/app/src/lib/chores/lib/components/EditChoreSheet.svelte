@@ -25,6 +25,7 @@
   import { minFloorDate, nextDueToSave, onceSnoozeToSave } from '../dates';
   import IconPicker from './IconPicker.svelte';
   import { assignableMembers } from '../assignable';
+  import { choreToForm, conflictNotice, rebaseForm, type Cadence, type EditForm } from '../edit-form';
 
   interface Props {
     open: boolean;
@@ -48,8 +49,6 @@
   let rosterChoices = $derived(
     assignableMembers(members, assignableUserIds, chore?.roster.map((r) => r.userId) ?? []),
   );
-
-  type Cadence = 'once' | 'everyN' | 'days';
 
   // ── Form state ────────────────────────────────────────────────────────────
   let name = $state('');
@@ -92,6 +91,9 @@
   let existingPhotoPath = $state<string | null>(null);
   let newPhotoFile = $state<File | null>(null);
   let localError = $state<string | null>(null);
+  /** The copy of the chore this form was built on: its version, and what counts as "changed here". */
+  let base = $state.raw<ChoreDto | null>(null);
+  let conflict = $state<string | null>(null);
   let submitting = $state(false);
   // Delete is a two-tap confirm (irreversible). The store's optimistic remove() handles
   // rollback + reconcile + error toast; we just close the sheet after firing it.
@@ -195,78 +197,71 @@
     }
   }
 
-  /**
-   * Parse the DTO's camelCase weekday CSV (e.g. "monday, thursday") back into the
-   * weekday flag Set the buttons bind to. Tolerant of spacing/casing so it matches
-   * the WEEKDAYS flags regardless of how the server enum serializes.
-   */
-  function parseDaysOfWeek(csv: string | null): Set<string> {
-    if (!csv) return new Set<string>();
-    return new Set(
-      csv
-        .split(',')
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean),
-    );
+  function readForm(): EditForm {
+    return {
+      name,
+      description,
+      choreIcon,
+      roomIds,
+      effort,
+      ownerUserId,
+      assignTo,
+      assignedUserIds,
+      requiredCount,
+      existingPhotoPath,
+      cadence,
+      intervalDays,
+      selectedDays: [...selectedDays],
+      dueDate,
+      nextDueDate,
+    };
   }
 
-  /** Derive the cadence + sub-values from the ChoreDto when pre-filling. */
-  function choreToFormState(c: ChoreDto): void {
-    name = c.name;
-    description = c.description ?? '';
-    choreIcon = c.icon ?? '';
-    // Phase 13: prefill the multi-select from the chore's memberships. CLONE the array so toggling doesn't
-    // mutate the store-backed DTO.
-    roomIds = [...(c.roomIds ?? [])];
-    effort = c.effortTier;
-    ownerUserId = c.ownerUserId ?? null;
-    // Single-person assignment, pre-filled from the chore's CURRENT holder
-    // (assigned or claimed); a None/pile chore reads as "Up for grabs" (null).
-    assignTo = c.assignmentKind !== 'none' ? (c.assigneeUserId ?? null) : null;
-    // Multi-person roster pre-fill — everyone currently on the roster (the board
-    // payload carries the authoritative roster for X>1 chores).
-    assignedUserIds = c.roster.map((m) => m.userId);
-    requiredCount = c.requiredCount ?? 1;
-    existingPhotoPath = c.photoPath;
+  function writeForm(f: EditForm): void {
+    name = f.name;
+    description = f.description;
+    choreIcon = f.choreIcon;
+    roomIds = f.roomIds;
+    effort = f.effort;
+    ownerUserId = f.ownerUserId;
+    assignTo = f.assignTo;
+    assignedUserIds = f.assignedUserIds;
+    requiredCount = f.requiredCount;
+    existingPhotoPath = f.existingPhotoPath;
+    cadence = f.cadence;
+    intervalDays = f.intervalDays;
+    selectedDays = new Set(f.selectedDays);
+    dueDate = f.dueDate;
+    nextDueDate = f.nextDueDate;
+  }
+
+  function openWith(c: ChoreDto): void {
+    base = $state.snapshot(c) as ChoreDto;
+    writeForm(choreToForm(base));
     newPhotoFile = null;
     localError = null;
+    conflict = null;
     confirmingDelete = false;
     deleting = false;
-    // One-off due date (anchorDate "YYYY-MM-DD"). Pre-filled unconditionally so it
-    // survives toggling cadence away from and back to "Just once" within an edit.
-    dueDate = c.anchorDate ?? '';
-    // Next-due floor (snooze) for a recurring chore — pre-filled ONLY when the floor is ACTIVE
-    // (server-computed `isSnoozed` = today < snoozedUntil; NO client date math). An expired floor reads
-    // blank; an unrelated edit keeps it (nextDueToSave), because it still marks the turn that was skipped.
-    nextDueDate = c.isSnoozed ? (c.snoozedUntil ?? '') : '';
+  }
 
-    // Map recurrenceMode → cadence (D4-B; no monthly-on-day). The DTO now echoes
-    // intervalDays + daysOfWeek (camelCase CSV) + anchorDate so we pre-fill the
-    // sub-values too — fixes editing a fixed-weekly / every-N / dated one-off chore
-    // losing the existing selection.
-    switch (c.recurrenceMode) {
-      case 'OneOff':
-        cadence = 'once';
-        intervalDays = '3';
-        selectedDays = new Set<string>();
-        break;
-      case 'Flexible':
-        cadence = 'everyN';
-        intervalDays = c.intervalDays != null ? String(c.intervalDays) : '3';
-        selectedDays = new Set<string>();
-        break;
-      case 'Fixed':
-        cadence = 'days';
-        intervalDays = '3';
-        selectedDays = parseDaysOfWeek(c.daysOfWeek);
-        break;
-    }
+  /** After a 409: move this form onto the refreshed chore. False when the chore has left the board. */
+  async function rebase(from: ChoreDto): Promise<boolean> {
+    await boardStore.settled();
+    const live = boardStore.choresById.get(from.id);
+    if (!live) return false;
+    const fresh = $state.snapshot(live) as ChoreDto;
+    const { form, clashes } = rebaseForm(choreToForm(from), readForm(), choreToForm(fresh));
+    base = fresh;
+    writeForm(form);
+    conflict = conflictNotice(clashes);
+    return true;
   }
 
   $effect(() => {
     if (!dialogEl) return;
     if (open && chore && !dialogEl.open) {
-      choreToFormState(chore);
+      openWith(chore);
       dialogEl.showModal();
       queueMicrotask(() => nameInput?.focus());
     } else if (!open && dialogEl.open) {
@@ -353,7 +348,8 @@
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
-    if (submitting || !chore) return;
+    if (submitting || !base) return;
+    const chore = base;
     const trimmed = name.trim();
     if (!trimmed) {
       localError = 'Give the chore a name.';
@@ -365,6 +361,7 @@
       return;
     }
     localError = null;
+    conflict = null;
     submitting = true;
 
     try {
@@ -422,13 +419,12 @@
       // Never run the assignment step after an edit that didn't go through (council r6, quest 41337b6f):
       // a conflict/rejection keeps the chore pending until its board refresh lands, so the step would
       // only be skipped silently.
-      //  • conflict / rejected — someone else changed the chore; the store rolled back, toasted and is
-      //    refreshing the board. CLOSE the sheet: its form and its concurrency token both describe the
-      //    old chore, and resubmitting them under a newer token would silently overwrite the other
-      //    member's change (slim-review delta on fca#158). Reopening builds the form from fresh data —
-      //    the pre-migration flow, minus the skipped assignment.
+      //  • conflict — someone else changed the chore. Resending this form under the new token would undo
+      //    their change unseen, so it is rebased onto the refreshed chore and the person saves again.
+      //  • rejected, or the chore has left the board — close; the store has toasted and refreshed.
       //  • failed (5xx / network) — nothing was written, the token is still current: stay open, retry.
       //  • skipped — a write on this chore is still in flight: stay open, say so.
+      if (edited === 'conflict' && (await rebase(chore))) return;
       if (edited === 'conflict' || edited === 'rejected') {
         onClose();
         return;
@@ -917,6 +913,10 @@
       {/if}
     </div>
 
+    {#if conflict}
+      <p class="ch-sheet-error ch-sheet-conflict" role="alert">{conflict}</p>
+    {/if}
+
     <footer class="ch-sheet-actions">
       {#if confirmingDelete}
         <span class="ch-delete-confirm-text" role="alert">Delete this chore? This can't be undone.</span>
@@ -1190,6 +1190,11 @@
     font-size: 0.8125rem;
     color: var(--color-text-muted);
   }
+  .ch-sheet-conflict {
+    margin: 0;
+    padding: 0.75rem 1.5rem 0;
+  }
+
   .ch-sheet-error {
     margin: 0;
     font-size: 0.875rem;

@@ -90,6 +90,8 @@ export interface IngredientUpdate {
 type AutosaveStatus = 'none' | 'saving' | 'saved';
 
 const AUTOSAVE_DELAY_MS = 2000;
+/** How long opening a recipe waits for the last draft save. A stalled request must not keep the form shut. */
+const DRAFT_WAIT_MS = 4000;
 const SAVED_CLEAR_MS = 3000;
 
 function blankForm(): RecipeEditModel {
@@ -172,9 +174,16 @@ class RecipeEditStore {
     this.error = null;
     this.conflict = false;
     this.clearConflictDiff();
-    this.hasDraft = false;
     this.serverVersion = null;
     try {
+      // The save teardown() sent may still be on its way: read the draft before it lands and the form opens
+      // without the last words, which the next autosave would then overwrite.
+      await Promise.race([
+        Promise.allSettled([...this.autosavesInFlight]),
+        new Promise((resolve) => setTimeout(resolve, DRAFT_WAIT_MS)),
+      ]);
+      this.hasDraft = false;
+      this.autosaveStatus = 'none';
       const draft = await getDraft(recipeId);
       if (draft) {
         this.applyDraft(draft);
@@ -241,9 +250,7 @@ class RecipeEditStore {
       prepTimeMinutes: d.prepTimeMinutes,
       cookTimeMinutes: d.cookTimeMinutes,
       servings: d.servings,
-      // Drafts don't persist recipeType (DraftService.RecipeDraftData has no type) —
-      // mirrors Blazor restoring a draft into a default-Main recipe.
-      recipeType: 'main',
+      recipeType: d.recipeType ?? 'main', // null: stored before drafts kept the type
       imagePath: d.imagePath,
     };
     this.ingredients = d.ingredients.map((i) => this.toRow(i, 0));
@@ -304,7 +311,10 @@ class RecipeEditStore {
 
   private scheduleAutosave(): void {
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
-    this.autosaveTimer = setTimeout(() => void this.runAutosave(), AUTOSAVE_DELAY_MS);
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null;
+      void this.runAutosave();
+    }, AUTOSAVE_DELAY_MS);
   }
 
   private async runAutosave(): Promise<void> {
@@ -315,9 +325,11 @@ class RecipeEditStore {
       return;
     }
     this.autosaveStatus = 'saving';
+    const recipeId = this.recipeId;
     const inFlight = (async () => {
       try {
         await saveDraft(this.buildDraftBody());
+        if (this.recipeId !== recipeId) return; // landed late: another recipe is open now
         this.hasDraft = true;
         this.autosaveStatus = 'saved';
         if (this.savedClearTimer) clearTimeout(this.savedClearTimer);
@@ -676,12 +688,17 @@ class RecipeEditStore {
     window.location.assign(resolve('/recipes'));
   }
 
-  /** Clear timers on unmount (EditApp's effect cleanup). */
+  /**
+   * Leaving the editor (EditApp's effect cleanup). A waiting autosave is sent now, not dropped: it holds
+   * whatever was typed in the last two seconds. `dirty` is false after Save, Cancel and Delete, which own the draft.
+   */
   teardown(): void {
+    const unsaved = this.autosaveTimer != null && this.dirty;
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
     if (this.savedClearTimer) clearTimeout(this.savedClearTimer);
     this.autosaveTimer = null;
     this.savedClearTimer = null;
+    if (unsaved) void this.runAutosave();
   }
 
   // ── Mappers (form → wire) ────────────────────────────────────────────────────
@@ -734,6 +751,7 @@ class RecipeEditStore {
       // The token the edits started from, so a restored draft saves against its own base (quest 0c97a292).
       // After a conflict this is still the conflicted base until reload, so a draft saved then keeps it.
       baseVersion: this.recipeId != null ? this.serverVersion : null,
+      recipeType: this.form.recipeType,
     };
   }
 

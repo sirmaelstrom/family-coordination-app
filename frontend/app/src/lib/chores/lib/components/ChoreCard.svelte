@@ -4,6 +4,8 @@
   import { showPhoto } from '../lightbox.svelte';
   import MemberAvatar from '#lib/shared/MemberAvatar.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
+  import { dropReplayedClick } from '#lib/shared/dnd.ts';
+  import { dropSecondTap } from '#lib/shared/tap.ts';
 
   // ───────────────────────────────────────────────────────────────────────
   // The shared chore card — used across every lens.
@@ -457,6 +459,7 @@
           dropTargetStyle: {},
           delayTouchStart: 250,
         }}
+        onclickcapture={dropReplayedClick}
         onconsider={handleChecklistConsider}
         onfinalize={handleChecklistFinalize}
       >
@@ -581,7 +584,7 @@
         mutation + 409 reconcile. Controls disable while a mutation is in flight
         (`pending`) to prevent double-submit.
       -->
-      <div class="ch-actions">
+      <div class="ch-actions" onclickcapture={dropSecondTap}>
         {#if isMultiPerson}
           <!--
             Multi-person chores are NOT claimable. Actions depend on the viewer's

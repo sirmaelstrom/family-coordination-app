@@ -10,6 +10,7 @@
   import { formatExactQuantity } from '../quantity';
   import Icon from '#lib/shell/Icon.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
+  import { dropReplayedClick } from '#lib/shared/dnd.ts';
 
   interface Props {
     ingredients: IngredientRow[];
@@ -129,6 +130,7 @@
       delayTouchStart: 250,
       dragDisabled: editingId != null,
     }}
+    onclickcapture={dropReplayedClick}
     onconsider={handleConsider}
     onfinalize={handleFinalize}
   >

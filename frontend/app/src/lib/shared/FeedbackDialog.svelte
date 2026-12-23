@@ -12,6 +12,7 @@
     submitFeedback,
     type FeedbackKind,
   } from './feedback-store.svelte';
+  import { backCloses } from './back-closes.svelte';
 
   const KINDS: { value: FeedbackKind; label: string }[] = [
     { value: 'bug', label: 'Bug' },
@@ -42,12 +43,22 @@
   const copy = $derived(COPY[kind]);
   const canSend = $derived(message.trim().length > 0 && !submitting);
 
+  // Back and Esc are easy to hit by accident, so the next opening brings the text back.
+  let keepText = false;
+  backCloses('feedback', () => open, () => {
+    keepText = !submitting;
+    closeFeedback();
+  });
+
   $effect(() => {
     if (!dialogEl) return;
     if (open && !dialogEl.open) {
-      // Fresh form per opening — a sent report must not linger into the next one.
-      kind = 'general';
-      message = '';
+      // Otherwise a fresh form per opening — a sent report must not linger into the next one.
+      if (!keepText) {
+        kind = 'general';
+        message = '';
+      }
+      keepText = false;
       dialogEl.showModal();
       queueMicrotask(() => textareaEl?.focus());
     } else if (!open && dialogEl.open) {
@@ -64,6 +75,7 @@
   /** Esc fires `cancel`; blocking it mid-submit stops Esc bypassing closeFeedback()'s guard. */
   function handleCancel(e: Event) {
     if (submitting) e.preventDefault();
+    else keepText = true;
   }
 </script>
 

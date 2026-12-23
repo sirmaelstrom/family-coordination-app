@@ -2,6 +2,7 @@
   import type { ShoppingListItemDto } from '../types';
   import ItemRow from './ItemRow.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
+  import { dropReplayedClick } from '#lib/shared/dnd.ts';
 
   interface Props {
     category: string;
@@ -69,6 +70,7 @@
           dragDisabled: false,
           delayTouchStart: 250,
         }}
+        onclickcapture={dropReplayedClick}
         onconsider={handleConsider}
         onfinalize={handleFinalize}
       >

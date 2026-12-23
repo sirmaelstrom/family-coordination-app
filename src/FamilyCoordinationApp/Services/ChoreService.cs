@@ -364,6 +364,12 @@ public class ChoreService(
         var chore = await LoadChoreAsync(context, householdId, choreId, cancellationToken);
         var now = UtcNow();
 
+        // A finished one-off has no next occurrence: a second Done would log it, and its points, again.
+        if (chore.Status == ChoreStatus.Done)
+        {
+            throw new ChoreValidationException("That chore is already done.");
+        }
+
         // Auto-release a stale claim first so the post-complete pile/keep decision uses the true state.
         // (A stale claim that the completer is now satisfying is released to the pile, then the recurring
         // chore stays on the pile after completion — consistent with D7.)

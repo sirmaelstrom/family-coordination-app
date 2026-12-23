@@ -14,6 +14,7 @@
 
   onMount(() => {
     void ctx; // host context available; not needed by the store
+    store.addError = null;
     void store.load();
   });
 
@@ -70,11 +71,18 @@
           class="set-input set-grow"
           type="email"
           placeholder="email@example.com"
+          aria-label="Email"
+          aria-invalid={store.addError != null}
+          aria-describedby={store.addError ? 'add-member-error' : undefined}
           bind:value={newEmail}
+          oninput={() => (store.addError = null)}
           onkeydown={(e) => e.key === 'Enter' && add()}
         />
         <button type="button" class="set-btn-primary" onclick={add}>Add</button>
       </div>
+      {#if store.addError}
+        <p class="set-field-error" id="add-member-error" role="alert">{store.addError}</p>
+      {/if}
     </section>
 
     <!-- Members -->
@@ -170,6 +178,11 @@
   .set-input:focus {
     outline: 2px solid var(--color-primary);
     outline-offset: -1px;
+  }
+  .set-field-error {
+    margin: 8px 0 0;
+    color: var(--color-error);
+    font-size: 0.875rem;
   }
   .set-grow {
     flex: 1;

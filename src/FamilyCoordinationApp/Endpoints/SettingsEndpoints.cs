@@ -162,12 +162,21 @@ public static class SettingsEndpoints
         return Results.Ok(new MemberListDto(caller.UserId, members.Select(ToMemberDto).ToList()));
     }
 
+    private const string NotAnEmailMessage =
+        "That doesn't look like an email address. Enter the one they sign in to Google with, like name@example.com.";
+
     private static async Task<IResult> AddMember(
         AddMemberRequest req,
         CallerScope caller,
         IHouseholdMemberService memberService,
         CancellationToken ct)
     {
+        // Members sign in with Google, matched on this address, so a name typed here adds someone who can never get in.
+        if (!EmailAddress.LooksLikeAddress(req.Email))
+        {
+            return Results.BadRequest(new { message = NotAnEmailMessage });
+        }
+
         // Email required + length: AddMemberRequest's attributes, checked by the validation filter. The service stores
         // the part before the @ as a new user's display name (200 chars, against a 256-char email), so check that
         // derived value too. Rejected, never truncated: truncation would change the stored, user-visible name.

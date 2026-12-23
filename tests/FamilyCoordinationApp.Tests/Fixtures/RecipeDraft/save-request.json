@@ -19,5 +19,6 @@
       "sortOrder": 1
     }
   ],
-  "baseVersion": 7
+  "baseVersion": 7,
+  "recipeType": "dessert"
 }

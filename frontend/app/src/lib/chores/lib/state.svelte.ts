@@ -1086,7 +1086,7 @@ class BoardStore {
     if (this.isMultiPerson(choreId)) {
       await this.runMultiPersonMutation(choreId, call, 'That chore changed — board refreshed.');
     } else {
-      await this.runOptimistic(
+      const outcome = await this.runOptimistic(
         choreId,
         // Optimistically reflect "just completed" by stamping lastCompletedAt.
         // We do NOT recompute dueness/colorTier — the authoritative post-completion
@@ -1095,6 +1095,11 @@ class BoardStore {
         call,
         'That chore changed — board refreshed.',
       );
+      // A finished one-off is off the server's board. Left here until the next poll, its card still
+      // offers Done, and a second tap would log the chore again.
+      if (outcome === 'ok' && this.board && this.choreById(choreId)?.recurrenceMode === 'OneOff') {
+        this.board.chores = this.board.chores.filter((c) => c.id !== choreId);
+      }
     }
     // A completion shifts the distribution — invalidate the cached equity so it
     // reloads when next viewed (or now, if the equity lens is active). The

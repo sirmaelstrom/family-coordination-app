@@ -28,6 +28,7 @@
   import IconPicker from './IconPicker.svelte';
   import Icon from '#lib/shell/Icon.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
+  import { dropReplayedClick } from '#lib/shared/dnd.ts';
 
   interface Props {
     open: boolean;
@@ -190,6 +191,7 @@
             dropTargetStyle: {},
             delayTouchStart: 250,
           }}
+          onclickcapture={dropReplayedClick}
           onconsider={handleConsider}
           onfinalize={handleFinalize}
         >

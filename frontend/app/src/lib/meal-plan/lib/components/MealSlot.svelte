@@ -26,6 +26,7 @@
   import { servingsChip } from '../servings';
   import { recipeTypeLabel } from '#lib/api/recipeType.ts';
   import { dndzone, SHADOW_ITEM_MARKER_PROPERTY_NAME, type DndEvent } from 'svelte-dnd-action';
+  import { dropReplayedClick } from '#lib/shared/dnd.ts';
 
   interface Props {
     /**
@@ -116,6 +117,7 @@
       dropTargetClasses: ['mp-drop-active'],
       delayTouchStart: 250,
     }}
+    onclickcapture={dropReplayedClick}
     onconsider={handleConsider}
     onfinalize={handleFinalize}
   >

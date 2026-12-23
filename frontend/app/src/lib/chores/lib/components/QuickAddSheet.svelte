@@ -30,6 +30,7 @@
   import { minFloorDate } from '../dates';
   import IconPicker from './IconPicker.svelte';
   import { assignableMembers } from '../assignable';
+  import { backCloses } from '#lib/shared/back-closes.svelte.ts';
 
   /** What the parent needs to create the chore + (optionally) attach a photo. */
   export interface QuickAddValue {
@@ -227,10 +228,21 @@
     creatingRoom = false;
   }
 
+  // Back and Esc are easy to hit by accident, so the next opening brings the text back. Cancel and Add start clean.
+  let keepText = false;
+  function dismissed() {
+    keepText = !submitting;
+  }
+  backCloses('add-chore', () => open, () => {
+    dismissed();
+    onClose();
+  });
+
   $effect(() => {
     if (!dialogEl) return;
     if (open && !dialogEl.open) {
-      reset();
+      if (!keepText) reset();
+      keepText = false;
       dialogEl.showModal();
       queueMicrotask(() => nameInput?.focus());
     } else if (!open && dialogEl.open) {
@@ -328,7 +340,13 @@
   }
 </script>
 
-<dialog bind:this={dialogEl} onclose={onClose} class="ch-sheet">
+<!-- The target check: a cancelled photo picker sends its own `cancel` up through here. -->
+<dialog
+  bind:this={dialogEl}
+  oncancel={(e) => e.target === dialogEl && dismissed()}
+  onclose={onClose}
+  class="ch-sheet"
+>
   <form method="dialog" onsubmit={handleSubmit}>
     <header class="ch-sheet-head">
       <h2>Add a chore</h2>

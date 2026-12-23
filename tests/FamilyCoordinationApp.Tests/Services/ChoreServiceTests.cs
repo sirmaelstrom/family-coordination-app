@@ -484,6 +484,21 @@ public class ChoreServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Complete_FinishedOneOff_IsRefusedAndLogsNothingMore()
+    {
+        var cmd = FlexibleCmd() with { RecurrenceMode = RecurrenceMode.OneOff, IntervalDays = null };
+        var created = await _service.CreateChoreAsync(HouseholdId, Alice, cmd);
+        var done = await _service.CompleteAsync(HouseholdId, created.ChoreId, Alice, null, null, participantUserIds: null, (await ReloadAsync(created.ChoreId)).Version);
+        _clock.SetUtcNow(NowBase.AddSeconds(2));
+
+        var again = () => _service.CompleteAsync(HouseholdId, created.ChoreId, Alice, null, null, participantUserIds: null, done.Version);
+
+        await again.Should().ThrowAsync<ChoreValidationException>().WithMessage("*already done*");
+        await using var ctx = new ApplicationDbContext(_options);
+        (await ctx.ChoreCompletions.CountAsync(c => c.ChoreId == created.ChoreId)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Complete_Fixed_DoesNotRewriteAnchorDate()
     {
         var anchor = new DateOnly(2026, 5, 1);

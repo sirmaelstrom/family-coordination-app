@@ -4,6 +4,10 @@ declare global {
     // interface Error {}
     // interface Locals {}
     // interface PageData {}
+    interface PageState {
+      /** Which sheet this history step was added for (#lib/shared/back-closes.svelte.ts). */
+      open?: string;
+    }
     // interface Platform {}
   }
 }
