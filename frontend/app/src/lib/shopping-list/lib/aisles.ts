@@ -19,10 +19,24 @@ const NEAREST: Record<string, string> = {
   'Nuts & Seeds': 'Pantry',
 };
 
-/** The household's own category order once somebody has changed it in Settings; the usual shop layout until then. */
+/**
+ * The household's own order once somebody has moved an aisle in Settings; the usual shop layout until then. Adding an
+ * aisle puts it last, deleting one leaves a gap and renaming one leaves it where it was: none of that says anything
+ * about a shop. So the added ones follow the layout, and a new name among the seeded ones takes the missing one's place.
+ */
 export function walkOrder(household: string[]): string[] {
-  const untouched = household.length === SEEDED.length && household.every((name, i) => name === SEEDED[i]);
-  return household.length === 0 || untouched ? [...STANDARD_CATEGORIES] : household;
+  if (household.length === 0) return [...STANDARD_CATEGORIES];
+  const added = household.findLastIndex((name) => SEEDED.includes(name)) + 1;
+  const places = new Map<string, string>();
+  let at = 0;
+  for (const seeded of SEEDED) {
+    const here = household[at];
+    if (here !== seeded && household.includes(seeded)) return household;
+    if (at === added || (here !== seeded && SEEDED.includes(here))) continue;
+    places.set(seeded, here);
+    at++;
+  }
+  return [...STANDARD_CATEGORIES.flatMap((name) => places.get(name) ?? []), ...household.slice(added)];
 }
 
 /** The aisle for a new item: where the same thing already sits on this list, else the nearest one the shop has. */
