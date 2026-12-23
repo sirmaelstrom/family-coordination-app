@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dismissToast, showToast, shownToasts, toasts } from './toast-store.svelte';
+import { dismissToast, isNews, sheetOpened, showToast, shownToasts, toasts, toastsIn } from './toast-store.svelte';
 
 const seen = () => shownToasts().map((t) => t.message);
 
@@ -46,5 +46,54 @@ describe('messages on screen', () => {
     showToast({ message: 'No connection', kind: 'error', durationMs: 3500 });
     vi.advanceTimersByTime(3000);
     expect(seen()).toEqual(['No connection']);
+  });
+});
+
+describe('where a message is shown, so a screen reader says it once', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    for (const t of toasts()) dismissToast(t.id);
+    vi.useRealTimers();
+  });
+  const PAGE = null;
+  const said = (place: symbol | null) => toastsIn(place).map((t) => t.message);
+
+  it('is in one place only: the page, or the sheet in front of it', () => {
+    const [sheet, picker] = [Symbol(), Symbol()];
+    showToast({ message: 'Added milk', kind: 'success' });
+    expect([PAGE, sheet, picker].map(said)).toEqual([['Added milk'], [], []]);
+    const closeSheet = sheetOpened(sheet);
+    expect([PAGE, sheet, picker].map(said)).toEqual([[], ['Added milk'], []]);
+    const closePicker = sheetOpened(picker);
+    expect([PAGE, sheet, picker].map(said)).toEqual([[], [], ['Added milk']]);
+    closePicker();
+    expect([PAGE, sheet, picker].map(said)).toEqual([[], ['Added milk'], []]);
+    closeSheet();
+    expect([PAGE, sheet, picker].map(said)).toEqual([['Added milk'], [], []]);
+  });
+
+  it('is no news to the page when the sheet it was read in closes', () => {
+    showToast({ message: 'Added milk', kind: 'success', durationMs: 3500 });
+    vi.advanceTimersByTime(300);
+    expect(shownToasts().some(isNews)).toBe(true);
+    vi.advanceTimersByTime(1200);
+    expect(shownToasts().some(isNews)).toBe(false);
+    showToast({ message: 'Added eggs', kind: 'success' });
+    expect(shownToasts().some(isNews)).toBe(true);
+  });
+
+  it('is news to the page when a sheet closes as it says it', () => {
+    const close = sheetOpened(Symbol());
+    showToast({ message: 'Saved', kind: 'success' });
+    close();
+    expect(said(PAGE)).toEqual(['Saved']);
+    expect(toastsIn(PAGE).some(isNews)).toBe(true);
+  });
+
+  it('is news from the moment a waiting failure gets its turn', () => {
+    showToast({ message: 'Could not save A', kind: 'error', durationMs: 3500 });
+    showToast({ message: 'Could not save B', kind: 'error', durationMs: 3500 });
+    vi.advanceTimersByTime(3500);
+    expect(toastsIn(PAGE).map((t) => [t.message, isNews(t)])).toEqual([['Could not save B', true]]);
   });
 });

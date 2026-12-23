@@ -49,6 +49,10 @@ const METRIC = new Set('g gram grams kg kilogram kilograms mg ml milliliter mill
 /** Written in decimals: "1.1 kg". */
 const isMetric = (unit: string | null): boolean => unit != null && METRIC.has(unit.toLowerCase());
 
+const WEIGHED = new Set('lb lbs pound pounds oz ounce ounces'.split(' '));
+/** Bought by the scale, which reads in hundredths: "1.05 lb". */
+const isWeighed = (unit: string | null): boolean => unit != null && WEIGHED.has(unit.toLowerCase());
+
 /** Cloves, cans and eggs are counted: "2 cloves" is what anyone does with 1 ⅞ of them. */
 function isCounted(unit: string | null): boolean {
   if (!unit) return true;
@@ -77,28 +81,35 @@ const FRACTIONS: [number, string][] = [
   [1 / 3, '1\u20443'],
   [2 / 3, '2\u20443'],
 ];
+const WEIGHT_FRACTIONS: [number, string][] = [...FRACTIONS, [1 / 6, '1\u20446'], [5 / 6, '5\u20446']];
+
+const withUnit = (number: string, quantity: number, unit: string | null): string =>
+  unit ? `${number} ${unitFor(number === '1' ? 1 : quantity, unit)}` : number;
 
 /**
  * An amount as it was stored, to buy by. One decimal is what somebody typed ("1.2 lb") and stays. Two or three are a
- * fraction the server rounded or a sum of them (0.63, 2.36), and read as the nearest one.
+ * fraction the server rounded or a sum of them (0.63, 2.36), and read as the nearest one. A weight is only a fraction
+ * when it is one to the hundredth: "1.05 lb" is on the packet.
  */
 export function storedAmount(quantity: number, unit: string | null): string {
   const hundredths = Math.round(quantity * 100);
-  const typed = hundredths % 10 === 0 && hundredths % 100 !== 50;
+  const weighed = isWeighed(unit);
+  const typed = !weighed && hundredths % 10 === 0 && hundredths % 100 !== 50;
   let number = String(hundredths / 100);
   if (!typed && quantity >= 0.1 && !isMetric(unit)) {
     const whole = Math.trunc(quantity);
     const off = ([value]: [number, string]): number => Math.abs(quantity - whole - value);
-    const [value, text] = FRACTIONS.reduce((best, f) => (off(f) < off(best) ? f : best));
-    number = [whole + Math.floor(value) || '', text].filter(Boolean).join(' ');
+    const nearest = (weighed ? WEIGHT_FRACTIONS : FRACTIONS).reduce((best, f) => (off(f) < off(best) ? f : best));
+    const [value, text] = nearest;
+    if (!weighed || off(nearest) < 0.0105) number = [whole + Math.floor(value) || '', text].filter(Boolean).join(' ');
   }
-  return unit ? `${number} ${unitFor(quantity, unit)}` : number;
+  return withUnit(number, quantity, unit);
 }
 
-/** "3 ½ cups", "1 ⅞ lb", "12"; empty when there is no quantity. */
+/** "3 ½ cups", "1 ⅞ lb", "12"; empty when there is no quantity. A weight nobody scaled stays as it was written. */
 export function amountText(quantity: number | null, unit: string | null, factor = 1): string {
   if (quantity == null) return unit ?? '';
+  if (factor === 1 && isWeighed(unit)) return storedAmount(quantity, unit);
   const scaled = quantity * factor;
-  const number = numberText(Math.round(scaled * 1000) / 1000, unit);
-  return unit ? `${number} ${unitFor(scaled, unit)}` : number;
+  return withUnit(numberText(Math.round(scaled * 1000) / 1000, unit), scaled, unit);
 }

@@ -182,6 +182,17 @@ builder.Services.AddValidation();
 builder.Services.AddSingleton<Microsoft.AspNetCore.Http.IProblemDetailsWriter, ApiProblemDetailsWriter>();
 builder.Services.AddProblemDetails();
 
+// The page and the service worker keep their names from one build to the next, so a browser or a proxy asks before it
+// uses a saved copy; without this it went on showing the old version for a while after a deploy. The files the page
+// loads are named after their contents and may be kept. UseStaticFiles and every MapFallbackToFile below read this.
+builder.Services.Configure<StaticFileOptions>(static options => options.OnPrepareResponse = static served =>
+{
+    if (served.File.Name is "index.html" or "service-worker.js")
+    {
+        served.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
+
 // Chore/Room HTTP endpoints serialize enum DTOs (colorTier/dueState/assignmentKind/rollup status) as
 // camelCase strings so responses match the island TS unions + the WP-05 board.json fixture (council M5/M11).
 // Additive to the Minimal-API JSON options only.
