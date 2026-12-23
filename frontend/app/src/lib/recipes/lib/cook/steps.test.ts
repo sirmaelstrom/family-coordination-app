@@ -133,6 +133,20 @@ describe('storedAmount', () => {
     expect([2.97, 4.04, 0.11, 1.083].map((q) => storedAmount(q, null))).toEqual(['3', '4', '1\u20448', '1 1\u20448']);
     expect(storedAmount(2.36, 'kg')).toBe('2.36 kg');
   });
+  it('keeps a weight as it is on the packet, unless it is a fraction to the hundredth', () => {
+    expect([1.05, 0.94, 1.45, 2.36].map((q) => storedAmount(q, 'lb'))).toEqual(['1.05 lb', '0.94 lb', '1.45 lb', '2.36 lb']);
+    expect(storedAmount(10.58, 'oz')).toBe('10.58 oz');
+    expect([0.33, 1.13, 2.01, 0.17].map((q) => storedAmount(q, 'lb'))).toEqual(['1\u20443 lb', '1 1\u20448 lb', '2 lb', '1\u20446 lb']);
+  });
+  it('writes that weight the same way in the recipe, and as a fraction once it is scaled', () => {
+    expect(amountText(1.05, 'lb')).toBe('1.05 lb');
+    expect(amountText(1.4, 'pounds')).toBe('1.4 pounds');
+    expect(amountText(1.05, 'lb', 2)).toBe('2 1\u20448 lb');
+  });
+  it('has one cup, not one cups, when it reads as one', () => {
+    expect(storedAmount(1.02, 'cups')).toBe('1 cup');
+    expect(amountText(1.02, 'cups')).toBe('1 cup');
+  });
   it('keeps metric amounts in decimals, and the plural', () => {
     expect(storedAmount(0.25, 'kg')).toBe('0.25 kg');
     expect(storedAmount(1.5, 'cup')).toBe('1 ½ cups');
