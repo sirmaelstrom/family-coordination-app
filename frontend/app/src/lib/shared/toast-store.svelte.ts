@@ -119,6 +119,18 @@ const READ_MS = 1000;
 /** Not yet up long enough to have been read out. One that is not news moves to another place without a word. */
 export const isNews = (toast: Toast): boolean => Date.now() - (ticking.get(toast.id) ?? Date.now()) < READ_MS;
 
+/**
+ * For one place: which of its messages are to be read out, and which were read somewhere else and are only shown. A
+ * message keeps its part for as long as this place has it.
+ */
+export function sorter(): (shown: readonly Toast[]) => { spoken: Toast[]; silent: Toast[] } {
+  let news = new Map<number, boolean>();
+  return (shown) => {
+    news = new Map(shown.map((t) => [t.id, news.get(t.id) ?? isNews(t)]));
+    return { spoken: shown.filter((t) => news.get(t.id)), silent: shown.filter((t) => !news.get(t.id)) };
+  };
+}
+
 export function dismissToast(id: number): void {
   store.items = store.items.filter((t) => t.id !== id);
   ticking.delete(id);

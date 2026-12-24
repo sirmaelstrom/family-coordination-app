@@ -242,6 +242,7 @@
     font: 500 1em/1.3 var(--dish);
     letter-spacing: -0.008em;
     text-wrap: pretty;
+    overflow-wrap: anywhere;
   }
   aside {
     position: absolute;

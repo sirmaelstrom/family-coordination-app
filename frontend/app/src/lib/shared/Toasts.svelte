@@ -1,12 +1,13 @@
 <script lang="ts">
   // The one message line, mounted in the shell and again inside every sheet (a modal covers the page's own). It says
   // the latest thing only, and any failure not yet read: a stack of old news hides what the person is working on.
-  import { dismissToast, isNews, sheetOpened, toastsIn, triggerToastAction } from './toast-store.svelte';
+  import { dismissToast, sheetOpened, sorter, toastsIn, triggerToastAction, type Toast } from './toast-store.svelte';
 
   let region = $state<HTMLElement | null>(null);
   const sheet = Symbol();
   const dialog = $derived(region?.closest('dialog') ?? null);
-  const shown = $derived(region ? toastsIn(dialog && sheet) : []);
+  const sort = sorter();
+  const shown = $derived(sort(region ? toastsIn(dialog && sheet) : []));
 
   $effect(() => {
     if (!dialog) return;
@@ -28,20 +29,24 @@
   });
 </script>
 
-<!-- A message that was read out in a sheet is not read again when the sheet closes and the page shows it. -->
-<section bind:this={region} class="region" role="status" aria-live={shown.length && !shown.some(isNews) ? 'off' : 'polite'}>
-  {#each shown as t (t.id)}
-    <div class="toast" class:error={t.kind === 'error'}>
-      <span>{t.message}</span>
-      {#if t.action}
-        <button type="button" class="act" onclick={() => triggerToastAction(t.id)}>{t.action.label}</button>
-      {/if}
-      <button type="button" class="close" aria-label="Dismiss" onclick={() => dismissToast(t.id)}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
-      </button>
-    </div>
-  {/each}
-</section>
+{#snippet message(t: Toast)}
+  <div class="toast" class:error={t.kind === 'error'}>
+    <span>{t.message}</span>
+    {#if t.action}
+      <button type="button" class="act" onclick={() => triggerToastAction(t.id)}>{t.action.label}</button>
+    {/if}
+    <button type="button" class="close" aria-label="Dismiss" onclick={() => dismissToast(t.id)}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+    </button>
+  </div>
+{/snippet}
+
+<!-- The live part never changes its settings, so whatever arrives in it is read out, and only that. A message that was read in a sheet
+     is not to be read again when the sheet closes and the page shows it, so it goes in the other part. -->
+<div bind:this={region} class="region">
+  <div>{#each shown.silent as t (t.id)}{@render message(t)}{/each}</div>
+  <div role="status" aria-live="polite" aria-atomic="false">{#each shown.spoken as t (t.id)}{@render message(t)}{/each}</div>
+</div>
 
 <style>
   .region {
@@ -50,8 +55,6 @@
     bottom: calc(20px + var(--lift, 0px) + env(safe-area-inset-bottom, 0px));
     transform: translateX(-50%);
     z-index: 1100;
-    display: grid;
-    gap: 6px;
     width: max-content;
     max-width: min(560px, calc(100vw - 20px));
     pointer-events: none;
@@ -60,6 +63,7 @@
     display: flex;
     align-items: center;
     min-height: 52px;
+    margin-top: 6px;
     padding: 0 4px 0 18px;
     border-radius: 8px;
     background: var(--now-raised);
@@ -116,7 +120,7 @@
     }
     /* Over a sheet that starts part way down, the message goes above it, clear of what is being typed. */
     :global(dialog:not(.full)) .region {
-      inset: calc(10px + env(safe-area-inset-top, 0px)) auto auto 50%;
+      inset: calc(4px + env(safe-area-inset-top, 0px)) auto auto 50%;
     }
   }
 </style>

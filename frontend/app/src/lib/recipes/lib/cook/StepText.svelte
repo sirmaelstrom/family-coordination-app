@@ -15,7 +15,6 @@
     color: inherit;
     text-decoration: underline 1px;
     text-underline-offset: 0.18em;
-    overflow-wrap: anywhere;
   }
   b {
     font-weight: 650;
