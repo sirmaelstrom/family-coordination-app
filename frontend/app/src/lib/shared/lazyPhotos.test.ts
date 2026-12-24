@@ -28,6 +28,11 @@ describe('photo lists that grow with the household', () => {
   it('the picker loads the first rows at once and the rest as they come near', () => {
     const picker = read('meal-plan/lib/components/Picker.svelte');
     expect(picker.match(/<Dish\s[^>]*>/g)).toEqual([expect.stringMatching(/\{lazy\}/)]);
-    expect(picker.match(/render tile\([^)]*\)/g)).toEqual(['render tile(r, true)', 'render tile(r, i > inRow)', 'render tile(r, true)']);
+    expect(picker.match(/render tile\([^)]*\)/g)).toEqual([
+      'render tile(r, true)',
+      'render tile(m.recipe, true, m.ingredient)',
+      'render tile(r, i > inRow)',
+      'render tile(r, true)',
+    ]);
   });
 });

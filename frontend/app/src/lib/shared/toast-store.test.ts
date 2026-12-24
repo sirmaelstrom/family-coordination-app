@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dismissToast, isNews, sheetOpened, showToast, shownToasts, toasts, toastsIn } from './toast-store.svelte';
+import toastsSource from './Toasts.svelte?raw';
+import { dismissToast, isNews, sheetOpened, showToast, shownToasts, sorter, toasts, toastsIn } from './toast-store.svelte';
 
 const seen = () => shownToasts().map((t) => t.message);
 
@@ -88,6 +89,40 @@ describe('where a message is shown, so a screen reader says it once', () => {
     close();
     expect(said(PAGE)).toEqual(['Saved']);
     expect(toastsIn(PAGE).some(isNews)).toBe(true);
+  });
+
+  it('is read out when it arrives beside one already read in a sheet, which stays silent', () => {
+    const page = sorter();
+    const sorted = () => {
+      const { spoken, silent } = page(toastsIn(PAGE));
+      return [spoken, silent].map((part) => part.map((t) => t.message));
+    };
+    const close = sheetOpened(Symbol());
+    showToast({ message: 'Could not save A', kind: 'error', durationMs: 9000 });
+    expect(sorted()).toEqual([[], []]);
+    vi.advanceTimersByTime(1500);
+    close();
+    expect(sorted()).toEqual([[], ['Could not save A']]);
+    showToast({ message: 'Added eggs', kind: 'success', durationMs: 5000 });
+    expect(sorted()).toEqual([['Added eggs'], ['Could not save A']]);
+    vi.advanceTimersByTime(1500);
+    expect(sorted()).toEqual([['Added eggs'], ['Could not save A']]);
+  });
+
+  it('arrives in a part of the page whose settings never change', () => {
+    expect(toastsSource.match(/(role|aria-(live|atomic))=\S+?(?=[\s>])/g)).toEqual(['role="status"', 'aria-live="polite"', 'aria-atomic="false"']);
+    expect(toastsSource).toMatch(/role="status" aria-live="polite" aria-atomic="false">\{#each shown\.spoken as t/);
+  });
+
+  it('is silent when it comes back from a sheet that opened over it', () => {
+    const page = sorter();
+    showToast({ message: 'Added milk', kind: 'success', durationMs: 5000 });
+    expect(page(toastsIn(PAGE)).spoken).toHaveLength(1);
+    const close = sheetOpened(Symbol());
+    expect(page(toastsIn(PAGE))).toEqual({ spoken: [], silent: [] });
+    vi.advanceTimersByTime(1500);
+    close();
+    expect(page(toastsIn(PAGE)).silent).toHaveLength(1);
   });
 
   it('is news from the moment a waiting failure gets its turn', () => {

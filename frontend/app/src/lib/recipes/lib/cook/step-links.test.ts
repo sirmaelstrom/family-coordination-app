@@ -25,6 +25,49 @@ describe('links in a step', () => {
       'Fold {the dough -> https://example.com/_a_/*b*?q=(c)&d=__e__} twice.',
     );
   });
+  it('show an address in angle brackets as it was written when it is not one that opens', () => {
+    expect(shown('See <https://[broken> first.')).toBe('See https://[broken first.');
+    expect(shown('See <http://example.com:port/_a_> first.')).toBe('See http://example.com:port/_a_ first.');
+  });
+  it('show every character of an address that is part of the sentence', () => {
+    const address = 'https://example.com/_a_/*b*/__c__/**d**?q=e_f_g';
+    expect(shown(`See <${address}>.`)).toBe(`See {${address} -> ${address}}.`);
+    expect(shown(`See [${address}](https://example.com/x) now.`)).toBe(`See {${address} -> https://example.com/x} now.`);
+    expect(shown(`See ${address} now.`)).toBe(`See ${address} now.`);
+    expect(shown('Open <https://example.com/a_> or https://example.com/b_ or `https://example.com/_c_`.')).toBe(
+      'Open {https://example.com/a_ -> https://example.com/a_} or https://example.com/b_ or https://example.com/_c_.',
+    );
+  });
+  it('keep what an address ends with, however many there are', () => {
+    for (const end of ['_', '*', '__', '**', '**_', '._']) {
+      for (const [open, close] of [['', ''], ['`', '`'], ['[', '](https://example.com/x)']]) {
+        const step = `See ${open}https://example.com/a${end}${close} and ${open}https://example.com/b${end}${close} then stir.`;
+        expect(parseSteps(step)[0].text).toBe(`See https://example.com/a${end} and https://example.com/b${end} then stir.`);
+      }
+    }
+  });
+  it('start no emphasis after an address, with or without punctuation between', () => {
+    for (const mark of ['_', '*', '__', '**']) {
+      for (const between of ['', '.', ').', '…”)', '..........']) {
+        const text = `See https://example.com/a${between}${mark} and ${mark}stir${mark} now.`;
+        expect(parseSteps(text)[0].text).toBe(`See https://example.com/a${between}${mark} and stir now.`);
+      }
+    }
+  });
+  it('are read quickly, whatever follows them', () => {
+    const start = performance.now();
+    parseSteps(`See https://example.com/a${'.*'.repeat(100_000)}`);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+  it('lose the emphasis put around an address, and only that', () => {
+    expect(shown('**Watch https://example.com/video**, then **bake**.')).toBe('Watch https://example.com/video, then bake.');
+    expect(shown('Look (__https://example.com/a_b__) or *see https://example.com/c.* Then *stir*.')).toBe(
+      'Look (https://example.com/a_b) or see https://example.com/c. Then stir.',
+    );
+    expect(shown('**See https://example.com/_a_/b** and *https://example.com/c_d* and _then_ stir.')).toBe(
+      'See https://example.com/_a_/b and https://example.com/c_d and then stir.',
+    );
+  });
   it('go to web pages only; anything else is its words', () => {
     expect(shown('[Tap](javascript:alert(1)) [me](/settings) [or](data:text/html,x) [write](mailto:a@example.com).')).toBe('Tap me or write.');
     expect(shown('![A photo](https://example.com/p.jpg) Stir.')).toBe('Stir.');

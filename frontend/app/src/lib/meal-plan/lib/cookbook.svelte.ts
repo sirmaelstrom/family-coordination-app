@@ -22,6 +22,8 @@ class Cookbook {
   lastEaten = $state.raw<ReadonlyMap<number, string>>(new Map());
   ready = $state(false);
   error = $state<string | null>(null);
+  loading = $state(false);
+  #loads = 0;
   #contents = new SvelteMap<number, string[]>();
   #asked = new Set<number>();
   #readAt = 0;
@@ -36,6 +38,8 @@ class Cookbook {
   }
 
   async load(monday: string): Promise<void> {
+    this.#loads++;
+    this.loading = true;
     try {
       const [boards] = await Promise.all([
         Promise.all(Array.from({ length: WEEKS_BACK }, (_, i) => this.#week(addWeeks(monday, -i - 1)))),
@@ -52,6 +56,8 @@ class Cookbook {
     } catch (e) {
       console.warn('Failed to load the recipes:', e);
       this.error = "Couldn't load recipes right now.";
+    } finally {
+      this.loading = --this.#loads > 0;
     }
   }
 

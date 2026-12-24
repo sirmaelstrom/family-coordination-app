@@ -33,22 +33,33 @@ const LINK = /<(https?:\/\/[^\s<>]+)>|\[([^\]]+)\]\(((?:[^()]|\([^()]*\))*)\)/gi
 /** Where a link starts and ends, while the rest of the markdown is taken off. */
 const STARTS = '\uE000';
 const ENDS = '\uE001';
+/** Around the number of an address the step shows, whose _ and * are its own. */
+const ADDRESS = '\uE002';
+/** An address in the sentence, without the punctuation after it. */
+const BARE = /https?:\/\/[^\s<>`\\\uE000-\uE002]*[^\s<>`\\*_~?!.,:;'")\]}\uE000-\uE002]/gi;
+/** Emphasis. A * or _ right after an address may end it, but is never where it starts. */
+const STRONG = /(?<!\uE002[^\s\w]{0,99})(\*\*|__)(.+?)\1/g;
+const STARRED = /(?<![\w*]|\uE002[^\s\w]{0,99})\*([^*\n]+)\*/g;
+const UNDERLINED = /(?<![\w_]|\uE002[^\s\w]{0,99})_([^_\n]+)_(?!\w)/g;
 
 function plain(markdown: string): Step {
   const hrefs: string[] = [];
+  const addresses: string[] = [];
+  const keep = (address: string): string => ADDRESS + (addresses.push(address) - 1) + ADDRESS;
   const marked = markdown
-    .replaceAll(STARTS, '')
-    .replaceAll(ENDS, '')
+    .replace(/[\uE000-\uE002]/g, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(LINK, (_, address: string | undefined, label: string, target: string) => {
       const href = webAddress(address ?? target.trim().split(/\s/)[0].replace(/^<|>$/g, ''));
-      if (!href) return label;
+      const shown = address ? keep(address) : label;
+      if (!href) return shown;
       hrefs.push(href);
-      return STARTS + (address ?? label) + ENDS;
+      return STARTS + shown + ENDS;
     })
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(^|[^\w*])\*([^*\n]+)\*/g, '$1$2')
-    .replace(/(^|[^\w_])_([^_\n]+)_(?!\w)/g, '$1$2')
+    .replace(BARE, keep)
+    .replace(STRONG, '$2')
+    .replace(STARRED, '$1')
+    .replace(UNDERLINED, '$1')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\\([\\`*_{}[\]()#+.!-])/g, '$1')
     .replace(/\s+/g, ' ')
@@ -58,7 +69,7 @@ function plain(markdown: string): Step {
   for (const part of marked.split(/([\uE000\uE001])/)) {
     if (part === STARTS) start = step.text.length;
     else if (part === ENDS) step.links.push({ start, end: step.text.length, href: hrefs[step.links.length] });
-    else step.text += part;
+    else step.text += part.replace(/\uE002(\d+)\uE002/g, (_, n: string) => addresses[Number(n)]);
   }
   return step;
 }

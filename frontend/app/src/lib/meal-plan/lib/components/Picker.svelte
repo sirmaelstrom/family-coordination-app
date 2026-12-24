@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { quickCreateRecipe } from '../api';
+  import { byIngredient } from '../by-ingredient.svelte';
   import { cookbook } from '../cookbook.svelte';
   import { weekdayShort } from '../dates';
   import { dishName } from '../dinner';
@@ -33,6 +34,8 @@
   /** The last favourite in view before the row is moved; those after it load as they come. */
   const inRow = window.matchMedia('(min-width: 960px)').matches ? 5 : 2;
   let shown = $state.raw<{ favorites: RecipeListItemDto[]; others: RecipeListItemDto[] }>({ favorites: [], others: [] });
+  /** The recipes have been read, and are what `shown` holds. */
+  let filled = $state(false);
 
   // The order is set when the picker opens, or when it turns from dinners to sides; and once more if the recipes were
   // still being read then. That leaves what has been typed alone.
@@ -40,6 +43,7 @@
   $effect.pre(() => {
     if (!session || !cookbook.ready) return;
     untrack(() => slot && (shown = planner.ideas(slot, slot.side)));
+    filled = true;
   });
   $effect.pre(() => {
     if (!session) return;
@@ -52,7 +56,22 @@
     if (!query) return null;
     const words = query.toLowerCase().split(/\s+/);
     const hit = (r: RecipeListItemDto): boolean => words.every((w) => r.name.toLowerCase().includes(w));
-    return [...shown.favorites, ...shown.others].filter(hit);
+    const all = [...shown.favorites, ...shown.others];
+    return { named: all.filter(hit), rest: all.filter((r) => !hit(r)) };
+  });
+  $effect(() => {
+    const [typed, rest] = session && found ? [query, found.rest] : ['', []];
+    untrack(() => void byIngredient.look(typed, rest));
+  });
+  onDestroy(() => void byIngredient.look('', []));
+
+  /** Enter was pressed on these words for this meal, and what they find is not known yet. Anything else ends the wait. */
+  let entered = $state<string | null>(null);
+  const asked = $derived(session && query ? `${session} ${slot?.date} ${query}` : null);
+  $effect(() => {
+    if (entered === null) return;
+    if (entered !== asked) entered = null;
+    else if ((filled || (cookbook.error && !cookbook.loading)) && (found?.named.length || !byIngredient.looking)) untrack(enter);
   });
 
   /** Which nights this week already have a recipe. */
@@ -65,15 +84,18 @@
   });
 
   async function add(pick: Pick): Promise<void> {
+    entered = null;
     const night = slot?.date;
     const typed = { text, note };
     const saved = planner.add({ ...pick, notes: note?.trim() || null }, today);
-    if (slot?.date !== night) {
+    const moved = slot?.date !== night;
+    if (moved) {
       text = '';
       note = null;
     }
     if (await saved) {
-      if (text === typed.text && note === typed.note) {
+      // Already cleared if it moved on: the same words since then are for the next night.
+      if (!moved && text === typed.text && note === typed.note) {
         text = '';
         note = null;
       }
@@ -92,6 +114,7 @@
     const on = slot;
     if (busy || !on) return;
     busy = true;
+    entered = null;
     const typed = { text, note };
     try {
       const made = await quickCreateRecipe({ name: query, recipeType: typeFor(on) });
@@ -110,22 +133,33 @@
     busy = false;
   }
 
+  /** The one dish by that name, else a meal of their own, unless it turns out to be in a dish. */
+  function enter(): void {
+    entered = null;
+    if (found?.named.length === 1) void add({ recipeId: found.named[0].recipeId });
+    else if (!found?.named.length && !byIngredient.matches.length) void add({ customMealName: query });
+  }
+
   function onEnter(e: SubmitEvent): void {
     e.preventDefault();
-    if (!query || !found) return;
-    if (found.length === 1) void add({ recipeId: found[0].recipeId });
-    else if (found.length === 0) void add({ customMealName: query });
+    entered = asked;
   }
 </script>
 
-{#snippet tile(r: RecipeListItemDto, lazy: boolean)}
+{#snippet tile(r: RecipeListItemDto, lazy: boolean, ingredient?: string)}
   {@const on = planned.get(r.recipeId)}
-  <button type="button" class="tile" aria-label="Add {r.name}" onclick={() => add({ recipeId: r.recipeId })}>
+  <button
+    type="button"
+    class="tile"
+    aria-label={ingredient ? `Add ${r.name}. Matching ingredient: ${ingredient}.` : `Add ${r.name}`}
+    onclick={() => add({ recipeId: r.recipeId })}
+  >
     <span class="pic" class:card={!r.imagePath}>
       <Dish name={r.name} imagePath={r.imagePath} seed={r.recipeId} contents={on ? [] : r.ingredientPreview} {lazy} />
       {#if on}<span class="on">{on.join(', ')}</span>{/if}
     </span>
     {#if r.imagePath}<span class="name">{r.name}</span>{/if}
+    {#if ingredient}<span class="ingredient">{ingredient}</span>{/if}
   </button>
 {/snippet}
 
@@ -148,9 +182,18 @@
             <button type="button" class="b-plain" onclick={() => add({ customMealName: query })}>Add “{query}”</button>
             <button type="button" class="b-plain" onclick={addNewRecipe}>New recipe “{query}”</button>
           </div>
-          {#if found.length}
-            <div class="grid">{#each found as r (r.recipeId)}{@render tile(r, true)}{/each}</div>
-          {:else}
+          {#if found.named.length}
+            <div class="grid">{#each found.named as r (r.recipeId)}{@render tile(r, true)}{/each}</div>
+          {/if}
+          {#if byIngredient.matches.length}
+            <h3>By ingredient</h3>
+            <div class="grid">
+              {#each byIngredient.matches as m (m.recipe.recipeId)}{@render tile(m.recipe, true, m.ingredient)}{/each}
+            </div>
+          {/if}
+          {#if byIngredient.failed}
+            <p role="alert">Couldn't load recipes right now.</p>
+          {:else if !found.named.length && !byIngredient.matches.length && !byIngredient.looking}
             <p>No recipes match “{query}”. Try a shorter search.</p>
           {/if}
         {:else if cookbook.error}
@@ -285,6 +328,15 @@
     font: 600 1.0625rem/1.18 var(--dish);
     letter-spacing: -0.005em;
     text-wrap: balance;
+  }
+  .ingredient {
+    margin: 4px 4px 0 0;
+    color: var(--text-soft);
+    font: 500 0.875rem/1.25 var(--ui);
+    overflow-wrap: anywhere;
+  }
+  .grid + h3 {
+    margin-top: 26px;
   }
   .on {
     position: absolute;

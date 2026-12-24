@@ -410,6 +410,7 @@
     margin: 0;
     font: 400 1.1875rem/1.5 var(--dish);
     text-wrap: pretty;
+    overflow-wrap: anywhere;
   }
   footer {
     display: flex;
