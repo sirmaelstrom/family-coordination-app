@@ -256,6 +256,7 @@
                       seed={dish.recipe?.recipeId ?? 0}
                       plain={!dish.recipe}
                       thumb={small.current}
+                      tile
                       inset={14}
                     />
                   {:else}

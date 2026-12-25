@@ -2,6 +2,7 @@
   import type { RoomGroup } from '../state.svelte';
   import type { ChoreDto, RoomRollupDto, RoomRollupStatus } from '../types';
   import { showPhoto } from '../lightbox.svelte';
+  import { smallPhoto } from '#lib/shared/smallPhoto.ts';
   import ChoreCard from './ChoreCard.svelte';
   import RoomEditSheet from './RoomEditSheet.svelte';
   import RoomManagerSheet from './RoomManagerSheet.svelte';
@@ -128,7 +129,7 @@
           onclick={() => showPhoto(openGroup.rollup.photoPath, openGroup.rollup.name)}
           aria-label="View photo for {openGroup.rollup.name}"
         >
-          <img src={openGroup.rollup.photoPath} alt="" loading="lazy" />
+          <img src={smallPhoto(openGroup.rollup.photoPath)} alt="" loading="lazy" />
         </button>
       {:else}
         <span class="ch-room-disc" aria-hidden="true">{openGroup.rollup.icon}</span>
@@ -194,7 +195,7 @@
         >
           <span class="ch-room-disc" aria-hidden="true">
             {#if group.rollup.photoPath}
-              <img src={group.rollup.photoPath} alt="" loading="lazy" />
+              <img src={smallPhoto(group.rollup.photoPath)} alt="" loading="lazy" />
             {:else}
               {group.rollup.icon}
             {/if}

@@ -64,9 +64,12 @@ export function cropTo(profile: Profile | null, boxRatio: number): string {
 
 const known = new Map<string, Profile | null>();
 
+/** Whether a photo has been shown since the app opened, so the browser still has it. */
+export const isRead = (path: string): boolean => known.has(path);
+
 /** The profile of a loaded photo, read once per address. A photo from another site can't be read: null. */
 export function profileOf(img: HTMLImageElement): Profile | null {
-  const src = img.currentSrc || img.src;
+  const src = img.getAttribute('src') ?? '';
   const cached = known.get(src);
   if (cached !== undefined) return cached;
   let profile: Profile | null = null;

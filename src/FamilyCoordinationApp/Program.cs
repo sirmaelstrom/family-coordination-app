@@ -105,6 +105,8 @@ builder.Services.AddSingleton<IKeyAllocator, KeyAllocator>();
 builder.Services.AddScoped<IIngredientParser, IngredientParser>();
 builder.Services.AddScoped<ICategoryInferenceService, CategoryInferenceService>();
 builder.Services.AddScoped<IImageService, ImageService>();
+// Singleton: it holds the process-wide limit on how many photos are shrunk at once.
+builder.Services.AddSingleton<SmallPhotos>();
 builder.Services.AddScoped<IRecipeService, RecipeService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IDraftService, DraftService>();
