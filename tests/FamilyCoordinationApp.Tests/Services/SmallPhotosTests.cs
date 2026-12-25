@@ -185,11 +185,12 @@ public sealed class SmallPhotosTests : IDisposable
         var images = new ImageService(environment.Object, NullLogger<ImageService>.Instance);
         var bytes = Encode(Quadrants(1200, 900), SKEncodedImageFormat.Jpeg);
 
-        // The delete lands a little later each time, from before the copy is started until after it is done.
+        // The delete lands while the copy is being written, when the photo itself has already been read.
+        var folder = Path.Combine(_uploads, SmallPhotos.Folder);
         for (var i = 0; i < 40; i++)
         {
             var making = _photos.GetAsync(Write($"photo{i}.jpg", bytes));
-            await Task.Delay(TimeSpan.FromMilliseconds(i));
+            SpinWait.SpinUntil(() => making.IsCompleted || FilesUnder(folder).Length > 0, TimeSpan.FromSeconds(10));
             await images.DeleteImageAsync($"/uploads/1/photo{i}.jpg", 1);
             await making;
         }
