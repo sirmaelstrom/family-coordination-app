@@ -48,6 +48,10 @@
     filled = true;
   });
   $effect.pre(() => {
+    // Opening, closing or turning to another meal starts clean, and so does the next new recipe: its request id
+    // lasts only while the picker is open on the words it was sent with.
+    void session;
+    untrack(() => createAttempt.reset());
     if (!session) return;
     text = '';
     note = null;

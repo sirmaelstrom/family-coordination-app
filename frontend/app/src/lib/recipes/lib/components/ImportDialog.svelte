@@ -1,3 +1,13 @@
+<script lang="ts" module>
+  import { AttemptTracker } from '#lib/data/addRequest.ts';
+
+  // One import request id for this tab, shared by its import dialogs and kept when one closes: after a save whose
+  // answer was lost, importing the same recipe again, in this dialog or a reopened one, sends the same id and is
+  // answered with the recipe already saved. Any difference in what would be saved is a new id. A save, a conflict
+  // and "Import Anyway" start a new one.
+  const confirmAttempt = new AttemptTracker();
+</script>
+
 <script lang="ts">
   // Import-from-URL dialog — scrape → PREVIEW → confirm (nothing is persisted until
   // the user confirms). Phase 'url': URL field, supported-sites note, a spinner
@@ -11,7 +21,6 @@
   import { resolve } from '$app/paths';
   import { goto } from '$app/navigation';
   import { previewImport, createRecipe, ApiError } from '../api';
-  import { AttemptTracker } from '#lib/data/addRequest.ts';
   import {
     decodePreview,
     previewViewModel,
@@ -35,7 +44,6 @@
   let importing = $state(false);
   let confirming = $state(false);
   let confirmError = $state<string | null>(null);
-  const confirmAttempt = new AttemptTracker();
 
   // ONE outcome (the importFlow state machine — quest 1a8b49ea); every flag the template
   // reads is a projection of it, so there are no hand-maintained clear-lists left to drift.
@@ -76,7 +84,6 @@
     confirming = false;
     confirmError = null;
     outcome = null;
-    confirmAttempt.reset();
   }
 
   function handleClose(): void {
@@ -88,14 +95,14 @@
   function backToUrl(): void {
     outcome = null;
     confirmError = null;
-    confirmAttempt.reset();
   }
 
   async function doPreview(force = false): Promise<void> {
     if (!url.trim() || importing) return;
     importing = true;
     outcome = null;
-    confirmAttempt.reset();
+    // "Import Anyway" is asked for after being told the recipe is already there: a second copy, on purpose.
+    if (force) confirmAttempt.reset();
     try {
       // The response→outcome decision ladder lives in importFlow.decodePreview.
       outcome = decodePreview(await previewImport(url.trim(), force));

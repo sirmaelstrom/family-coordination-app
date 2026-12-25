@@ -339,4 +339,45 @@ public sealed class RecipesAddOnceTests(PostgresContainerFixture postgres) : ICl
         await SaysPlainly(retry);
         (await CountAsync(Alice, name)).Should().Be(1);
     }
+    private sealed record DraftAttempt(string requestId, string sent);
+    private sealed record DraftWithAttempt(string name, DraftAttempt? addAttempt);
+
+    private static Task<HttpResponseMessage> PutDraftAsync(HttpClient c, int? recipeId, string name, object? addAttempt) =>
+        c.PutAsJsonAsync("/api/recipes/draft", new
+        {
+            recipeId,
+            name,
+            description = (string?)null,
+            instructions = "Simmer.",
+            imagePath = (string?)null,
+            sourceUrl = (string?)null,
+            servings = 2,
+            prepTimeMinutes = (int?)null,
+            cookTimeMinutes = (int?)null,
+            ingredients = Array.Empty<object>(),
+            recipeType = "main",
+            addAttempt,
+        }, Json);
+
+    [Fact]
+    public async Task A_new_recipe_draft_keeps_the_save_that_may_have_landed()
+    {
+        var attempt = new { requestId = NewId(), sent = "{\"name\":\"Draft Soup\"}" };
+        (await PutDraftAsync(Alice, null, "Draft Soup", attempt)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var draft = await Alice.GetFromJsonAsync<DraftWithAttempt>("/api/recipes/draft", Json);
+        draft!.addAttempt.Should().Be(new DraftAttempt(attempt.requestId, attempt.sent));
+    }
+
+    [Fact]
+    public async Task An_edit_draft_keeps_no_request_id()
+    {
+        var created = await PostFullAsync(Alice, "Edit Draft " + Guid.NewGuid().ToString("N")[..8], null);
+        var recipeId = (await created.Content.ReadFromJsonAsync<RecipeFull>(Json))!.recipeId;
+        var attempt = new { requestId = NewId(), sent = "{}" };
+        (await PutDraftAsync(Alice, recipeId, "Edited", attempt)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var draft = await Alice.GetFromJsonAsync<DraftWithAttempt>($"/api/recipes/draft?recipeId={recipeId}", Json);
+        draft!.addAttempt.Should().BeNull();
+    }
 }

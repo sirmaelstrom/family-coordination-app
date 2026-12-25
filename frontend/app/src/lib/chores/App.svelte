@@ -170,11 +170,6 @@
     await store.seedStarter();
   }
 
-  function openQuickAdd() {
-    createAttempt = store.reopenCreateAttempt();
-    quickAddOpen = true;
-  }
-
   // ── Quick-add (create → optional two-step photo upload, council C2) ───────
   async function handleQuickAdd(value: QuickAddValue) {
     quickAddSubmitting = true;
@@ -475,7 +470,7 @@
 {/snippet}
 
 {#snippet adder()}
-  <button type="button" class="b-plain ch-add" onclick={openQuickAdd} disabled={!store.board}>
+  <button type="button" class="b-plain ch-add" onclick={() => (quickAddOpen = true)} disabled={!store.board}>
     <Icon name="add" size={22} weight={2.3} /> Add a chore
   </button>
 {/snippet}
@@ -490,6 +485,7 @@
   rooms={store.board?.rooms ?? []}
   onClose={() => (quickAddOpen = false)}
   onSubmit={handleQuickAdd}
+  onOpen={(kept) => (createAttempt = store.openCreateAttempt(kept ? createAttempt : null))}
 />
 
 <HandOffPicker

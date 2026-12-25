@@ -172,6 +172,14 @@ export interface RecipeDraftData {
   /** The recipe's xmin token the draft's edits started from; null for a new-recipe draft or a pre-0c97a292 draft. */
   baseVersion: number | null;
   recipeType: RecipeType | null;
+  /** A new recipe's save whose answer was lost: its request id and the body it sent. Null for none or an edit draft. */
+  addAttempt: DraftAddAttempt | null;
+}
+
+/** Mirrors DraftService.DraftAddAttempt. */
+export interface DraftAddAttempt {
+  requestId: string;
+  sent: string;
 }
 
 // ── Write request (POST/PUT body — Endpoints RecipeWriteRequest) ────────────
@@ -216,6 +224,8 @@ export interface SaveDraftRequest {
   /** The editor's xmin token when the draft was saved (null: new recipe, or no token held). Stored server-side. */
   baseVersion: number | null;
   recipeType: RecipeType | null;
+  /** Stored with a new-recipe draft only (see RecipeDraftData.addAttempt). */
+  addAttempt: DraftAddAttempt | null;
 }
 
 // ── Shell context (read from the root data-attrs) ──────────────────────────

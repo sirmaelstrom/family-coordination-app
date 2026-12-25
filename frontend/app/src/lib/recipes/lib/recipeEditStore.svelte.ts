@@ -190,6 +190,8 @@ class RecipeEditStore {
       const draft = await getDraft(recipeId);
       if (draft) {
         this.applyDraft(draft);
+        // A new recipe's save that may have landed, kept with its draft: saving the same recipe again is a retry.
+        if (recipeId == null && draft.addAttempt) this.createAttempt.restore(draft.addAttempt);
         this.hasDraft = true;
         showToast({ message: 'Restored from draft', kind: 'info' });
         if (recipeId != null && draft.baseVersion != null) {
@@ -513,6 +515,7 @@ class RecipeEditStore {
     this.error = null;
     this.conflict = false;
     this.clearConflictDiff();
+    let outcomeUnknown = false;
     try {
       const body = this.buildWriteRequest();
       if (overrideVersion != null) body.version = overrideVersion;
@@ -551,11 +554,15 @@ class RecipeEditStore {
         showToast({ message: 'This recipe changed — returning to the list.', kind: 'info' });
         this.navigateToList();
       } else {
+        outcomeUnknown = this.recipeId == null;
         showToast({ message: 'Something went wrong saving. Please try again.', kind: 'error' });
       }
     } finally {
       this.saving = false;
     }
+    // A new recipe that may have been saved: keep its request id with the draft now, so leaving and coming back
+    // to the draft and saving again is answered with that recipe instead of making a second one.
+    if (outcomeUnknown) await this.runAutosave();
   }
 
   /**
@@ -650,6 +657,7 @@ class RecipeEditStore {
       } else {
         this.form = { ...blankForm(), recipeType: 'main', servings: 4 };
         this.ingredients = [];
+        this.createAttempt.reset();
       }
       this.dirty = false;
       showToast({ message: 'Draft discarded.', kind: 'info' });
@@ -763,6 +771,7 @@ class RecipeEditStore {
       // After a conflict this is still the conflicted base until reload, so a draft saved then keeps it.
       baseVersion: this.recipeId != null ? this.serverVersion : null,
       recipeType: this.form.recipeType,
+      addAttempt: this.recipeId == null ? this.createAttempt.sent : null,
     };
   }
 

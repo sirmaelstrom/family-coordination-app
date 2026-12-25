@@ -45,6 +45,7 @@ function draft(baseVersion: number | null): RecipeDraftData {
     ingredients: [],
     recipeType: null,
     baseVersion,
+    addAttempt: null,
   };
 }
 

@@ -194,7 +194,12 @@ public sealed class ChoresAddOnceTests(PostgresContainerFixture postgres) : ICla
     private static Task<HttpResponseMessage> PostFirstDueAsync(HttpClient c, string name, string? requestId, string firstDue) =>
         c.PostAsJsonAsync("/api/chores/", new
         {
-            name, recurrenceMode = "flexible", intervalDays = 7, effortTier = "quick", snoozedUntil = firstDue, requestId,
+            name,
+            recurrenceMode = "flexible",
+            intervalDays = 7,
+            effortTier = "quick",
+            snoozedUntil = firstDue,
+            requestId,
         }, Json);
 
     /// <summary>What a person reads: no request ids and no operation names, which are for agent callers.</summary>

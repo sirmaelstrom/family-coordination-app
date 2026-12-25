@@ -47,4 +47,15 @@ export class AttemptTracker {
   reset(): void {
     this.#attempt = openAddAttempt(this.#newId);
   }
+
+  /** The submission last sent, to keep with a draft; null before the first send. */
+  get sent(): { requestId: string; sent: string } | null {
+    const { requestId, sent } = this.#attempt;
+    return sent === null ? null : { requestId, sent };
+  }
+
+  /** Carry on a submission kept elsewhere (a restored draft): the same body again is the same id. */
+  restore(attempt: { requestId: string; sent: string }): void {
+    this.#attempt = { requestId: attempt.requestId, sent: attempt.sent };
+  }
 }

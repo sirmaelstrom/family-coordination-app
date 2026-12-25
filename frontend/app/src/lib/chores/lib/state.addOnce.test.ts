@@ -92,18 +92,60 @@ describe('chores boardStore.create add-once', () => {
     expect(calls[1][0].effortTier).toBe('BigJob');
   });
 
-  it('counterexample b: after a board refresh lands or save succeeds, reopening gets a fresh requestId', async () => {
+  // Changed on purpose: a board load that shows the lost chore no longer ends its id while the sheet still holds the
+  // text that was sent. Closing with Back or Esc keeps that text, and tapping Add on it is the same submission.
+  it('counterexample b: after the board shows the lost chore, a sheet reopened with its kept text keeps the requestId', async () => {
+    const refresh = deferred<ChoreBoardDto>();
+    vi.mocked(getBoard).mockReturnValueOnce(refresh.promise);
+    vi.mocked(createChore).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const attempt = nextAttemptFor(openAddAttempt(() => 'req-kept-1'), sweep, () => 'req-kept-1');
+    await expect(boardStore.create(sweep, attempt)).rejects.toThrow('Failed to fetch');
+    refresh.resolve({ ...emptyBoard, chores: [savedChore] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(boardStore.unsettledCreate).toBeNull(); // the board load that started after the failure has landed
+
+    const reopened = boardStore.openCreateAttempt(attempt, () => 'req-fresh-1');
+    vi.mocked(createChore).mockResolvedValueOnce(savedChore);
+    await boardStore.create(sweep, nextAttemptFor(reopened, { ...sweep }, () => 'req-fresh-2'));
+    expect(vi.mocked(createChore).mock.calls[1][0].requestId).toBe('req-kept-1');
+  });
+
+  it('counterexample b2: a sheet reopened with its kept text but edited before Add sends a new requestId', async () => {
+    vi.mocked(getBoard).mockResolvedValue({ ...emptyBoard, chores: [savedChore] });
+    vi.mocked(createChore).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const attempt = nextAttemptFor(openAddAttempt(() => 'req-edit-1'), sweep, () => 'req-edit-1');
+    await expect(boardStore.create(sweep, attempt)).rejects.toThrow('Failed to fetch');
+    await new Promise((r) => setTimeout(r, 0));
+
+    const reopened = boardStore.openCreateAttempt(attempt, () => 'unused');
+    const edited = { ...sweep, name: 'Sweep porch and steps' };
+    vi.mocked(createChore).mockResolvedValueOnce({ ...savedChore, id: 43, name: edited.name } as ChoreDto);
+    await boardStore.create(edited, nextAttemptFor(reopened, edited, () => 'req-edit-2'));
+    expect(vi.mocked(createChore).mock.calls[1][0]).toMatchObject({ name: 'Sweep porch and steps', requestId: 'req-edit-2' });
+  });
+
+  it('counterexample b3: a clean sheet after the board has shown the lost chore starts a new requestId', async () => {
     const refresh = deferred<ChoreBoardDto>();
     vi.mocked(getBoard).mockReturnValueOnce(refresh.promise);
     vi.mocked(createChore).mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
     const attempt = nextAttemptFor(openAddAttempt(() => 'req-pending-1'), sweep, () => 'req-pending-1');
     await expect(boardStore.create(sweep, attempt)).rejects.toThrow('Failed to fetch');
-    expect(boardStore.reopenCreateAttempt(() => 'req-fresh-1').requestId).toBe('req-pending-1');
+    // Before that load lands the person cannot see whether it was saved: typing it again is a retry.
+    expect(boardStore.openCreateAttempt(null, () => 'req-fresh-1').requestId).toBe('req-pending-1');
 
     refresh.resolve(emptyBoard);
     await new Promise((r) => setTimeout(r, 0));
-    expect(boardStore.reopenCreateAttempt(() => 'req-fresh-2').requestId).toBe('req-fresh-2');
+    // A second identical chore typed from a clean sheet is a new chore.
+    expect(boardStore.openCreateAttempt(null, () => 'req-fresh-2').requestId).toBe('req-fresh-2');
+  });
+
+  it('a clean sheet after a saved chore starts a new requestId', async () => {
+    vi.mocked(getBoard).mockResolvedValue(emptyBoard);
+    vi.mocked(createChore).mockResolvedValueOnce(savedChore);
+    await boardStore.create(sweep, nextAttemptFor(openAddAttempt(() => 'req-ok-1'), sweep, () => 'req-ok-1'));
+    expect(boardStore.openCreateAttempt(null, () => 'req-ok-2').requestId).toBe('req-ok-2');
   });
 
   it('counterexample c: 409 conflict on retry clears unsettledCreate and rethrows server message', async () => {
