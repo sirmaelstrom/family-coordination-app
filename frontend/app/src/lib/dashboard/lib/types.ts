@@ -22,7 +22,7 @@ export interface DashboardChoreSummaryDto {
   upForGrabs: number;
 }
 
-/** Shopping totals summed across all active (non-archived) lists. */
+/** What is left on the current list, the one the shopping page opens on. */
 export interface DashboardShoppingSummaryDto {
   remaining: number;
   checked: number;
@@ -35,6 +35,16 @@ export interface DashboardMealDto {
   displayName: string;
 }
 
+/** A one-off chore nobody has done in a long time: Home asks whether to keep or delete it. */
+export interface OldChoreDto {
+  id: number;
+  name: string;
+  icon: string;
+  dueOn: string | null; // "YYYY-MM-DD"; null when it never had a due date
+  addedOn: string; // "YYYY-MM-DD"
+  version: number;
+}
+
 /** The whole dashboard read-aggregate (one round-trip). */
 export interface DashboardDto {
   greetingName: string;
@@ -43,6 +53,7 @@ export interface DashboardDto {
   chores: DashboardChoreSummaryDto;
   shopping: DashboardShoppingSummaryDto;
   todaysMeals: DashboardMealDto[];
+  oldChores: OldChoreDto[];
 }
 
 /** Shell context the Razor host hands the island via root data-attrs. */

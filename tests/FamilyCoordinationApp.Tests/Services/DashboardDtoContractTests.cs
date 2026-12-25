@@ -45,7 +45,12 @@ public class DashboardDtoContractTests
             new(MealType.Breakfast, "Overnight Oats"),   // recipe name
             new(MealType.Lunch, "Leftovers"),            // custom-meal name
             new(MealType.Dinner, "Unnamed meal"),        // deleted-recipe placeholder
-        });
+        },
+        OldChores:
+        [
+            new(41, "Fix the gate", "🔧", DueOn: new DateOnly(2026, 3, 17), AddedOn: new DateOnly(2026, 3, 1), Version: 912),
+            new(58, "Sort the garage shelves", "📦", DueOn: null, AddedOn: new DateOnly(2026, 4, 2), Version: 977),
+        ]);
 
     [Fact]
     public void SerializedDashboard_MatchesContractFixture()
@@ -72,7 +77,7 @@ public class DashboardDtoContractTests
 
         // Top-level camelCase property set is frozen (M9 — added/removed keys break this).
         root.Select(kvp => kvp.Key).Should().BeEquivalentTo(
-            "greetingName", "householdName", "today", "chores", "shopping", "todaysMeals");
+            "greetingName", "householdName", "today", "chores", "shopping", "todaysMeals", "oldChores");
 
         // DateOnly serializes as "YYYY-MM-DD".
         root["today"]!.GetValue<string>().Should().Be("2026-06-24");
@@ -95,6 +100,9 @@ public class DashboardDtoContractTests
         firstMeal["displayName"]!.GetValue<string>().Should().Be("Overnight Oats");
         meals[1]!.AsObject()["mealType"]!.GetValue<string>().Should().Be("lunch");
         meals[2]!.AsObject()["displayName"]!.GetValue<string>().Should().Be("Unnamed meal");
+
+        root["oldChores"]!.AsArray()[0]!.AsObject().Select(kvp => kvp.Key).Should().BeEquivalentTo(
+            "id", "name", "icon", "dueOn", "addedOn", "version");
     }
 
     /// <summary>A deliberate rename of any contract field must break the fixture test (tripwire).</summary>

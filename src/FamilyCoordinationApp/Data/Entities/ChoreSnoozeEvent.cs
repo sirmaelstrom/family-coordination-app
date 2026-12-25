@@ -5,7 +5,8 @@ namespace FamilyCoordinationApp.Data.Entities;
 /// is ONE snooze action: a SET (<see cref="SnoozedUntil"/> non-null = the floor that was applied) or a CLEAR
 /// (<see cref="SnoozedUntil"/> null = the floor was removed — an explicit un-snooze OR a satisfying completion,
 /// see <c>ChoreService</c> D9). Rows are written only on an actual state CHANGE (a no-op re-snooze to the same
-/// date, or a clear on an un-snoozed chore, writes nothing).
+/// date, or a clear on an un-snoozed chore, writes nothing), with one exception: keeping an old one-off chore states
+/// its floor again, unchanged, to record when someone last said it is still wanted.
 /// <para>
 /// This ships now because snooze history is UNBACKFILLABLE — <see cref="Chore.SnoozedUntil"/> holds only the
 /// CURRENT floor, so without this stream a past snooze (and whether a historical missed beat was <i>snoozed</i>

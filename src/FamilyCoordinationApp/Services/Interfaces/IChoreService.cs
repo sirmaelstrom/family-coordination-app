@@ -128,6 +128,15 @@ public interface IChoreService
     Task<Chore> SnoozeAsync(int householdId, int choreId, int actorUserId, DateOnly? until, uint version, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Records that someone still wants an old one-off chore (<see cref="IChoreBoardService.GetOldChoresAsync"/>), so the
+    /// household isn't asked again for a while. The chore itself stays as it is: same due date, same holder.
+    /// </summary>
+    /// <exception cref="ChoreNotFoundException">No such chore in the household.</exception>
+    /// <exception cref="ChoreValidationException">The chore repeats, or is no longer open.</exception>
+    /// <exception cref="ConcurrencyConflictException">The client <paramref name="version"/> is stale.</exception>
+    Task<Chore> KeepAsync(int householdId, int choreId, int actorUserId, uint version, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Adds a named member to a multi-person chore's roster as <b>Assigned</b> (a pre-opt-in by
     /// <paramref name="actorUserId"/>; declinable, never binding — rework D8). Appends a
     /// <c>ChoreParticipationEvent{Assigned}</c> and forces the xmin touch (M3). X=1 ⇒ rejected.

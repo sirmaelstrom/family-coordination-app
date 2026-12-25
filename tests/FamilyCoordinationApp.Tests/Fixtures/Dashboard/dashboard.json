@@ -26,5 +26,23 @@
       "mealType": "dinner",
       "displayName": "Unnamed meal"
     }
+  ],
+  "oldChores": [
+    {
+      "id": 41,
+      "name": "Fix the gate",
+      "icon": "🔧",
+      "dueOn": "2026-03-17",
+      "addedOn": "2026-03-01",
+      "version": 912
+    },
+    {
+      "id": 58,
+      "name": "Sort the garage shelves",
+      "icon": "📦",
+      "dueOn": null,
+      "addedOn": "2026-04-02",
+      "version": 977
+    }
   ]
 }

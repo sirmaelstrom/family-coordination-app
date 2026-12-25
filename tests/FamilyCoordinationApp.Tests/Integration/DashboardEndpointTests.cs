@@ -12,7 +12,7 @@ namespace FamilyCoordinationApp.Tests.Integration;
 /// End-to-end coverage of the dashboard island endpoint through the real HTTP pipeline against real Postgres
 /// (reuses <see cref="ChoresWebAppFactory"/>'s two-household seed). Proves: the aggregate read composes the
 /// greeting + household name + chore counts (via the server-side <c>ChoreHomeStats</c> reducer) + shopping
-/// summary (summed across active lists, archived excluded) + today's meals (today-only, recipe vs custom name),
+/// summary (the current list only, the first one the lists endpoint gives) + today's meals (today-only, recipe vs custom name),
 /// the empty-household zero case creates NO rows (read-only), the 401 gate, and the M1 cross-household isolation
 /// invariant (a household-B caller's dashboard never reflects household-A's data). Read-only — no writes anywhere.
 ///
@@ -82,6 +82,9 @@ public sealed class DashboardEndpointTests(PostgresContainerFixture postgres) : 
         var resp = await client.PostAsync($"/api/shopping-lists/{listId}/actions/archive", content: null);
         resp.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
+
+    private static async Task<int> FirstListAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<JsonElement>("/api/shopping-lists", Json))[0].GetProperty("id").GetInt32();
 
     private async Task<int> QuickCreateRecipeAsync(HttpClient client, string name, string type = "main")
     {
@@ -164,7 +167,7 @@ public sealed class DashboardEndpointTests(PostgresContainerFixture postgres) : 
 
         var archived = await CreateListAsync(client, "Old list");
         await AddItemAsync(client, archived, "Should not count");
-        await ArchiveListAsync(client, archived);          // excluded from active sums
+        await ArchiveListAsync(client, archived);          // never the current list
 
         // ── Meals: today recipe + today custom + tomorrow recipe (tomorrow must be excluded) ──
         var dinnerRecipe = await QuickCreateRecipeAsync(client, "Today Dinner Recipe", "main");
@@ -183,9 +186,14 @@ public sealed class DashboardEndpointTests(PostgresContainerFixture postgres) : 
         dash.chores.activeTotal.Should().Be(1, "household A has exactly one seeded active chore");
         dash.chores.upForGrabs.Should().Be(1, "the seeded pile chore is unassigned and not snoozed");
 
-        dash.shopping.remaining.Should().Be(3, "list1 (2) + list2 (1); the archived list is excluded");
-        dash.shopping.@checked.Should().Be(1, "one item checked on list1");
-        dash.shopping.total.Should().Be(4, "remaining + checked across the two active lists");
+        // ── Only the current list counts: the newest, until another is made a favorite ──
+        dash.shopping.Should().Be(new ShoppingSummary(1, 0, 1), "Hardware is the newest list still in use");
+        (await FirstListAsync(client)).Should().Be(list2, "Home counts the list the shopping page opens on");
+
+        (await client.PostAsync($"/api/shopping-lists/{list1}/actions/toggle-favorite", content: null)).EnsureSuccessStatusCode();
+        (await client.GetFromJsonAsync<Dashboard>("/api/dashboard", Json))!
+            .shopping.Should().Be(new ShoppingSummary(2, 1, 3), "a favorite list comes before a newer one");
+        (await FirstListAsync(client)).Should().Be(list1);
 
         dash.todaysMeals.Should().HaveCount(2, "tomorrow's entry is excluded; today has a lunch + a dinner");
         dash.todaysMeals[0].mealType.Should().Be("lunch");       // ordered by MealType (Lunch < Dinner)

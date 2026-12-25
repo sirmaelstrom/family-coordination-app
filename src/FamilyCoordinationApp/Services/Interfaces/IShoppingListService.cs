@@ -2,11 +2,16 @@ using FamilyCoordinationApp.Data.Entities;
 
 namespace FamilyCoordinationApp.Services.Interfaces;
 
+public sealed record ShoppingListCounts(int Remaining, int Checked);
+
 public interface IShoppingListService
 {
     Task<ShoppingList> CreateShoppingListAsync(int householdId, string name, int? mealPlanId = null, CancellationToken cancellationToken = default);
     Task<ShoppingList?> GetShoppingListAsync(int householdId, int shoppingListId, CancellationToken cancellationToken = default);
+    /// <summary>The lists still in use, the current one first: a favorite before the others, then the newest.</summary>
     Task<List<ShoppingList>> GetActiveShoppingListsAsync(int householdId, CancellationToken cancellationToken = default);
+    /// <summary>How much is left on the current list, the first of <see cref="GetActiveShoppingListsAsync"/>; zeros with no list.</summary>
+    Task<ShoppingListCounts> GetCurrentListCountsAsync(int householdId, CancellationToken cancellationToken = default);
     Task<ShoppingList> RenameShoppingListAsync(int householdId, int shoppingListId, string newName, CancellationToken cancellationToken = default);
     Task<ShoppingListItem> AddManualItemAsync(ShoppingListItem item, CancellationToken cancellationToken = default);
     /// <summary>
