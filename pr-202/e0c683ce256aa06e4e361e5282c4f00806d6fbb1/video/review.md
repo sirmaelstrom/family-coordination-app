@@ -1,21 +1,22 @@
-### Video review: NEEDS-LOOK (7 finding(s) at major or above)
+### Video review: NEEDS-LOOK (4 finding(s) at major or above)
 
-![24 s clip](clip.gif)
+![60 s clip](clip.gif)
 
-[clip.mp4](clip.mp4) (23.5 s, holds 7 moment(s) for 1.5 s)
+[clip.mp4](clip.mp4) (60.0 s, played at 4.256×, holds 8 moment(s) for 1.5 s)
 
 | at | severity | what a person sees | expected |
 |---|---|---|---|
-| 0:00.08 | major | As the recording opens, a page with the Today tab selected and 'Loading...' shows briefly, then the Meal plan view replaces it with the Meal plan tab selected. | The view being opened should appear directly, with its own tab selected, without passing through another tab's loading screen. |
-| 0:11.24 | major | Meal plan first draws with a tall empty 'Tonight's dinner' block, then three recipe cards pop in and the large '+ Add dinner' button jumps upward. | Space for the suggestion cards should be held, or the block drawn once, so the button does not move. |
-| 0:10.04 | major | Going from Meal plan to Today, the whole screen, header included, blinks to an empty dark page before the new view appears. | The header should stay in place and only the content should change. |
-| 0:10.40 | major | Going from Today to Chores, the whole screen, header included, blinks to an empty dark page. | The header should stay in place and only the content should change. |
-| 0:10.80 | major | Going from Chores to Shopping List, the whole screen, header included, blinks to an empty dark page. | The header should stay in place and only the content should change. |
-| 0:11.52 | major | Going from Meal plan to Recipes, the whole screen, header included, blinks to an empty dark page. | The header should stay in place and only the content should change. |
-| 0:11.88 | major | Going from Recipes to Settings, the whole screen, header included, blinks to an empty dark page. | The header should stay in place and only the content should change. |
+| 1:46.76 | major | The whole screen, header and bottom bar included, goes blank and dark between two identical empty new-recipe forms (/home/sirm/.t3/scratch/addonce-pr-work/drive/r4-new/video-review/panels/p23.png). It may be the script reloading the page; the panel cannot settle that. | The form stays on screen, or a reload shows the app shell or a loading state rather than an empty screen. |
+| 2:35.44 | major | The same full blank screen appears again between two identical empty new-recipe forms (/home/sirm/.t3/scratch/addonce-pr-work/drive/r4-new/video-review/panels/p24.png). It may also be a scripted page load. | No empty app screen once the connection is back. |
+| 1:09.04 | major | While the name is being typed, the draft autosave changes the bottom action bar: a status line appears, 'Discard draft' is inserted, Cancel moves, and 'Create Recipe' shrinks and wraps onto two lines (/home/sirm/.t3/scratch/addonce-pr-work/drive/r4-new/video-review/panels/p21.png). | The action buttons keep their place and size, with room reserved for the draft status and Discard, and 'Create Recipe' stays on one line. |
+| 1:10.32 | major | The 'Something went wrong saving' toast sits on top of the Discard draft, Cancel and Create Recipe buttons, the ones needed to try again (/home/sirm/.t3/scratch/addonce-pr-work/drive/r4-new/video-review/panels/p22.png). | The toast appears above the action bar and leaves the buttons visible and tappable. |
+| 0:08.28 | minor | On the chores list, toasts cover the '+ Add a chore' button. This also shows in the 'already done' toast in p19 and the 'Added' toast before p11 (/home/sirm/.t3/scratch/addonce-pr-work/drive/r4-new/video-review/panels/p04.png). | Toasts sit clear of the primary button. |
+| 0:07.96 | minor | When the add sheet closes, the error toast leaves the top of the screen and fades in again at the bottom, so it seems to blink and jump. The same happens in p07 and p19 (/home/sirm/.t3/scratch/addonce-pr-work/drive/r4-new/video-review/panels/p04.png). | The toast stays put, or moves without fading out and back in. |
+| 0:01.64 | minor | After a successful retry, the old failure toast is still shown stacked with the 'Added' toast, so the screen says both that it failed and that it was added. This also shows in p10 and p14 (/home/sirm/.t3/scratch/addonce-pr-work/drive/r4-new/video-review/panels/p02.png). | The success clears the earlier failure toast for the same add. |
+| 1:05.96 | minor | Going from Chores to the new recipe form, a mostly empty 'Loading…' page with the site footer and a blank Meal plan icon flashes briefly (/home/sirm/.t3/scratch/addonce-pr-work/drive/r4-new/video-review/panels/p20.png). | The form opens without a flash of footer and placeholder. |
 
-Judge: Every view ends up fully drawn with no error page or overlap, but the opening passes through a Today loading screen, Meal plan jumps as its cards arrive, and view changes blink blank (the panels cannot show whether the run clicked in-app links or did full page loads; if full loads, the p02, p03, p04, p06 and p07 blinks may be a recording artifact rather than a defect).
+Judge: The chore add-and-retry steps in the panels behave as expected apart from toast placement, while the recipe screens show two full blank frames and a shifting action bar; the 24 panels end at 2:35 with lower-priority changes omitted, so most of steps 8–15, including the import dialog and meal plan cases, could not be judged.
 
-<sub>13.0 s recording at 25 fps · every frame compared · 7 moment(s) of change, 0 flash(es) · 7 panel(s) shown to the judge · judge claude-sonnet-5-6 read 7/7, $0.166, 25 s. Runner verdict: red.</sub>
+<sub>204.3 s recording at 25 fps · every frame compared · 110 moment(s) of change, 0 flash(es) · 24 panel(s) shown to the judge · judge claude-sonnet-5-6 read 24/24, $0.164, 45 s. Runner verdict: none.</sub>
 
 > Reviewer: this clip and the findings table are this PR's evidence of how the UI behaved, from a recording of the real run, watched frame by frame. A review sandbox cannot start a browser, so read them instead of trying one, and say in your review which finding (or "none") you relied on.
