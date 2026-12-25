@@ -5,6 +5,7 @@ using FamilyCoordinationApp.Authorization;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
+using FamilyCoordinationApp.Services.AgentAccess;
 using FamilyCoordinationApp.Services.Digest;
 using FamilyCoordinationApp.Services.Dtos;
 using FamilyCoordinationApp.Services.Interfaces;
@@ -97,6 +98,15 @@ public static class ChoresEndpoints
 
     // ─── Chore CRUD ───────────────────────────────────────────────────────────────
 
+    /// <summary>The operation name the quick-add sheet's request ids are recorded under, distinct from the agent's tools.</summary>
+    private const string UiCreateChoreOperation = "ui:create_chore";
+
+    /// <summary>
+    /// The chore a recorded create saved. A chore id alone does not name it: ids are max+1 within a household, so
+    /// deleting the newest chore hands its id to the next one. The time it was created tells the two apart.
+    /// </summary>
+    private sealed record SavedChore(int ChoreId, long CreatedAtMicroseconds);
+
     private static async Task<IResult> CreateChore(
         CreateChoreRequest req,
         CallerScope caller,
@@ -106,24 +116,67 @@ public static class ChoresEndpoints
         TimeZoneInfo timeZone,
         IHouseholdClock clock,
         IDbContextFactory<ApplicationDbContext> dbFactory,
+        HttpContext http,
         CancellationToken ct)
     {
-        // A "first due" floor (Chore.SnoozedUntil) must be in the future — same rule as the quick-snooze
-        // endpoint (ResolveSnooze). Resolve today in the household tz (MN4 — never client date math).
-        var today = clock.Today(caller.HouseholdId);
-        var (floorOk, floorError) = ValidateFloor(req.SnoozedUntil, today);
-        if (!floorOk) return Results.BadRequest(new { message = floorError });
-
         if (!ImagePathPolicy.TryNormalize(req.PhotoPath, caller.HouseholdId, out var photoPath))
         {
             return Results.BadRequest(new { message = "Photo path is not valid." });
         }
         req = req with { PhotoPath = photoPath };
+        var cmd = req.ToCommand();
 
         // A ChoreValidationException or HouseholdMembershipException (400) / ChoreNotFoundException (404) /
         // ConcurrencyConflictException (409) from any chore service call is answered by the /api exception branch.
-        var chore = await svc.CreateChoreAsync(caller.HouseholdId, caller.UserId, req.ToCommand(), ct);
-        return Results.Created($"/api/chores/{chore.ChoreId}", await Project(boardService, chore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+        if (req.RequestId is null)
+        {
+            var chore = await CreateAsync(ct);
+            return Results.Created($"/api/chores/{chore.ChoreId}", await Project(boardService, chore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+        }
+
+        // The day rule runs inside the recorded write, after the runner has looked for this submission under its lock:
+        // a retry of a chore first due tomorrow, saved just before midnight, is answered with it after midnight too.
+        Chore? createdChore = null;
+        var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
+        var outcome = await runner.RunUiAddAsync(UiCreateChoreOperation, req.RequestId, cmd,
+            async token =>
+            {
+                createdChore = await CreateAsync(token);
+                return new SavedChore(createdChore.ChoreId, UiAddOnce.Microseconds(createdChore.CreatedAt));
+            }, ct);
+
+        if (outcome.Replayed) return Results.Ok(await ProjectSavedAsync(outcome.Result));
+        return Results.Created($"/api/chores/{createdChore!.ChoreId}", await Project(boardService, createdChore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+
+        // A "first due" floor (Chore.SnoozedUntil) must be in the future — same rule as the quick-snooze
+        // endpoint (ResolveSnooze). Resolve today in the household tz (MN4 — never client date math).
+        Task<Chore> CreateAsync(CancellationToken token)
+        {
+            var (floorOk, floorError) = ValidateFloor(req.SnoozedUntil, clock.Today(caller.HouseholdId));
+            if (!floorOk) throw new ChoreValidationException(floorError!);
+            return svc.CreateChoreAsync(caller.HouseholdId, caller.UserId, cmd, token);
+        }
+
+        // Answer with the chore as it is now: someone may have done, edited or deleted it since.
+        async Task<ChoreDto> ProjectSavedAsync(SavedChore saved)
+        {
+            await using var current = await dbFactory.CreateDbContextAsync(ct);
+            var now = await current.Chores
+                .Include(c => c.Subtasks)
+                .FirstOrDefaultAsync(c => c.ChoreId == saved.ChoreId, ct);
+            if (now is null || UiAddOnce.Microseconds(now.CreatedAt) != saved.CreatedAtMicroseconds)
+            {
+                throw new ConflictException(
+                    "That chore was already added, and has since been deleted. It was not added again.");
+            }
+            // A one-off chore someone has done is off the board: answering with it would say "added" for nothing shown.
+            if (now.Status != ChoreStatus.Active)
+            {
+                throw new ConflictException(
+                    "That chore was already added, and has since been done. It was not added again.");
+            }
+            return await Project(boardService, now, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct);
+        }
     }
 
     private static async Task<IResult> UpdateChore(
@@ -1009,7 +1062,8 @@ public static class ChoresEndpoints
         DateOnly? SnoozedUntil = null,
         // Multi-room membership set (Phase 13) — the sole room input (the legacy single roomId was removed in
         // WP-08). Not fixture-guarded — the svelte-check gate + the service tests are the backstop.
-        IReadOnlyList<int>? RoomIds = null)
+        IReadOnlyList<int>? RoomIds = null,
+        string? RequestId = null)
     {
         public CreateChoreCommand ToCommand() => new(
             Name,

@@ -277,6 +277,44 @@ public sealed class RecipeImportPreviewEndpointTests(PostgresContainerFixture po
     }
 
     [Fact]
+    public async Task Importing_the_same_address_again_after_a_save_is_told_it_is_already_there()
+    {
+        const string url = "https://preview.test/lost-answer";
+        _factory.Scraper.Next = FullSchema("Lost Answer Stew");
+        _factory.Scraper.ServedFrom = new Uri("https://www.preview.test/recipes/lost-answer-stew");
+        var first = await (await ClientA.PostAsJsonAsync("/api/recipes/import/preview", new { url, force = false }, Json))
+            .Content.ReadFromJsonAsync<PreviewResult>(Json);
+        var preview = first!.recipe!;
+        preview.sourceUrl.Should().Be(url, "the import keeps the address typed, which is what the preview looks up");
+
+        // What the import dialog saves for a full preview: the preview as it came, with its own request id.
+        var saved = await ClientA.PostAsJsonAsync("/api/recipes", new
+        {
+            preview.name,
+            preview.description,
+            preview.instructions,
+            preview.sourceUrl,
+            preview.servings,
+            preview.prepTimeMinutes,
+            preview.cookTimeMinutes,
+            preview.recipeType,
+            imagePath = (string?)null,
+            preview.ingredients,
+            version = (uint?)null,
+            requestId = "req-" + Guid.NewGuid().ToString("N"),
+        }, Json);
+        saved.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // The answer was lost and the dialog closed; the same address is imported again in a new opening.
+        var again = await (await ClientA.PostAsJsonAsync("/api/recipes/import/preview", new { url, force = false }, Json))
+            .Content.ReadFromJsonAsync<PreviewResult>(Json);
+        again!.success.Should().BeFalse();
+        again.existingRecipeName.Should().Be("Lost Answer Stew");
+        again.errorMessage.Should().Contain("already been imported");
+        (await CountRecipesBySourceUrlAsync(url)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Preview_EmptyUrl_Returns400_WithNonEmptyBody()
     {
         var resp = await ClientA.PostAsJsonAsync("/api/recipes/import/preview", new { url = "", force = false }, Json);

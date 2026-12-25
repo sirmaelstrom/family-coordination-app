@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
-  import { quickCreateRecipe } from '../api';
+  import { ApiError, quickCreateRecipe } from '../api';
+  import { AttemptTracker } from '#lib/data/addRequest.ts';
   import { byIngredient } from '../by-ingredient.svelte';
   import { cookbook } from '../cookbook.svelte';
   import { weekdayShort } from '../dates';
@@ -31,6 +32,7 @@
   /** Goes with the next thing added; null while the field is closed. */
   let note = $state<string | null>(null);
   let busy = $state(false);
+  const createAttempt = new AttemptTracker();
   /** The last favourite in view before the row is moved; those after it load as they come. */
   const inRow = window.matchMedia('(min-width: 960px)').matches ? 5 : 2;
   let shown = $state.raw<{ favorites: RecipeListItemDto[]; others: RecipeListItemDto[] }>({ favorites: [], others: [] });
@@ -46,6 +48,10 @@
     filled = true;
   });
   $effect.pre(() => {
+    // Opening, closing or turning to another meal starts clean, and so does the next new recipe: its request id
+    // lasts only while the picker is open on the words it was sent with.
+    void session;
+    untrack(() => createAttempt.reset());
     if (!session) return;
     text = '';
     note = null;
@@ -117,7 +123,10 @@
     entered = null;
     const typed = { text, note };
     try {
-      const made = await quickCreateRecipe({ name: query, recipeType: typeFor(on) });
+      const req = { name: query, recipeType: typeFor(on) };
+      const requestId = createAttempt.idFor(req);
+      const made = await quickCreateRecipe({ ...req, requestId });
+      createAttempt.reset();
       const pick = { recipeId: made.recipeId, recipe: made };
       if (slot?.date === on.date && slot.meal === on.meal) void add(pick);
       else {
@@ -127,8 +136,13 @@
         if (note === typed.note) note = null;
       }
       void cookbook.loadRecipes().catch(() => {}); // the new one shows after the next read
-    } catch {
-      showToast({ message: 'Something went wrong. Please try again.', kind: 'error' });
+    } catch (e) {
+      if (e instanceof ApiError && e.isConflict) {
+        createAttempt.reset();
+        showToast({ message: e.message, kind: 'error' });
+      } else {
+        showToast({ message: 'Something went wrong. Please try again.', kind: 'error' });
+      }
     }
     busy = false;
   }

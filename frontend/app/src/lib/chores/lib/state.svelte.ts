@@ -65,7 +65,8 @@ import {
   type CompleteRequest,
 } from './api';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
-import { Resource, type MutationOutcome } from '#lib/data/resource.svelte.ts';
+import { classifyFailure, Resource, type MutationOutcome } from '#lib/data/resource.svelte.ts';
+import { newRequestId, openAddAttempt, type AddAttempt } from '#lib/data/addRequest.ts';
 
 const REJECTED_MESSAGE = "That didn't go through — the board has been refreshed.";
 const FAILED_MESSAGE = 'Something went wrong. Please try again.';
@@ -193,6 +194,26 @@ class BoardStore {
   savingCapacity = $state(false);
 
   /**
+   * A chore create whose outcome is unknown: still on the wire, or failed with no board load since that would show
+   * it. `mark` counts the board loads started before the failure; Infinity until it fails.
+   */
+  unsettledCreate: (AddAttempt & { mark: number }) | null = null;
+  #fetchSeq = 0;
+
+  /**
+   * The attempt a quick-add sheet starts from when it opens. `kept` is the attempt the sheet last sent when it
+   * reopens holding that same text (it was closed with Back or Esc): the same submission, so the same id, whatever
+   * the board has shown since. Tapping Add on it after a lost answer is a retry, and an edit still gets a new id.
+   * A clean sheet keeps the id of a create still unsettled (retyping it is a retry), and otherwise starts fresh,
+   * so a second identical chore typed from scratch is saved.
+   */
+  openCreateAttempt(kept: AddAttempt | null, newId: () => string = newRequestId): AddAttempt {
+    if (kept) return kept;
+    if (this.unsettledCreate) return { requestId: this.unsettledCreate.requestId, sent: this.unsettledCreate.sent };
+    return openAddAttempt(newId);
+  }
+
+  /**
    * The board's load + write ordering (quest 41337b6f — the loader moved here from App.svelte, and
    * with it the old beginLoad/isCurrentLoad/retireInFlightLoads token). Liveness, the initial load,
    * Retry, the room-admin reload and every post-write reconcile go through it. While ANY chore write
@@ -201,9 +222,15 @@ class BoardStore {
    * response order (the fca#103 residual). Pending write keys (chore ids) drive per-card disabled
    * state + double-submit prevention (M-in-flight).
    */
-  #resource = new Resource<ChoreBoardDto>({
-    fetch: () => getBoard(),
-    commit: (next) => this.setBoard(next),
+  #resource = new Resource<{ board: ChoreBoardDto; seq: number }>({
+    fetch: async () => {
+      const seq = ++this.#fetchSeq;
+      return { board: await getBoard(), seq };
+    },
+    commit: ({ board, seq }) => {
+      if (this.unsettledCreate && seq > this.unsettledCreate.mark) this.unsettledCreate = null;
+      this.setBoard(board);
+    },
     onLoadStart: () => {
       // Keep the spinner only for the FIRST load; liveness refreshes are silent.
       if (this.board == null) this.loading = true;
@@ -1260,10 +1287,32 @@ class BoardStore {
    * Returns the created chore so the caller can chain a photo upload if needed.
    * Throws on failure so the dialog can keep itself open + surface the error.
    */
-  async create(body: CreateChoreRequest): Promise<ChoreDto> {
+  async create(body: CreateChoreRequest, attempt?: AddAttempt): Promise<ChoreDto> {
+    const requestId = attempt?.requestId ?? body.requestId;
     // run() (reload 'always'): the board refetch starts when the write settles; it is not awaited.
     // Rejects with the call's error so the dialog can keep itself open.
-    return this.#resource.run({ call: () => createChore(body) });
+    const created = await this.#resource.run({
+      call: async () => {
+        // The create unsettled before this send, this one's earlier send or another: a refusal saved nothing, so it stays.
+        const earlier = this.unsettledCreate;
+        if (attempt) this.unsettledCreate = { ...attempt, mark: Infinity };
+        try {
+          return await createChore(requestId ? { ...body, requestId } : body);
+        } catch (e) {
+          const failure = classifyFailure(e);
+          if (attempt && failure === 'failed') {
+            this.unsettledCreate = { ...attempt, mark: this.#fetchSeq };
+          } else if (failure === 'rejected' && this.unsettledCreate?.requestId === requestId) {
+            this.unsettledCreate = earlier;
+          } else if (failure === 'conflict' && this.unsettledCreate?.requestId === requestId) {
+            this.unsettledCreate = null;
+          }
+          throw e;
+        }
+      },
+    });
+    if (this.unsettledCreate?.requestId === requestId) this.unsettledCreate = null;
+    return created;
   }
 
   /**

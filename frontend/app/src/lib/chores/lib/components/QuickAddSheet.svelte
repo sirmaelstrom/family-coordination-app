@@ -32,6 +32,7 @@
   import { assignableMembers } from '../assignable';
   import { backCloses } from '#lib/shared/back-closes.svelte.ts';
   import Toasts from '#lib/shared/Toasts.svelte';
+  import { untrack } from 'svelte';
 
   /** What the parent needs to create the chore + (optionally) attach a photo. */
   export interface QuickAddValue {
@@ -52,9 +53,11 @@
     rooms: RoomRollupDto[];
     onClose: () => void;
     onSubmit: (value: QuickAddValue) => Promise<void> | void;
+    /** Each time the sheet opens: whether it still holds the text from before (closed with Back or Esc). */
+    onOpen?: (keptText: boolean) => void;
   }
 
-  let { open, submitting, members, assignableUserIds, rooms, onClose, onSubmit }: Props = $props();
+  let { open, submitting, members, assignableUserIds, rooms, onClose, onSubmit, onOpen }: Props = $props();
 
   // A new chore has nobody on it yet, so the chips offer assignable members only.
   let choices = $derived(assignableMembers(members, assignableUserIds));
@@ -242,8 +245,10 @@
   $effect(() => {
     if (!dialogEl) return;
     if (open && !dialogEl.open) {
-      if (!keepText) reset();
+      const kept = keepText;
+      if (!kept) reset();
       keepText = false;
+      untrack(() => onOpen?.(kept));
       dialogEl.showModal();
       queueMicrotask(() => nameInput?.focus());
     } else if (!open && dialogEl.open) {

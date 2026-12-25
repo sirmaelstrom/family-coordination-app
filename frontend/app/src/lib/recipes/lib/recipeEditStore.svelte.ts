@@ -40,6 +40,7 @@ import {
 } from './api';
 import { resolve } from '$app/paths';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
+import { recipeAdds } from './pendingAdds';
 import { diffRecipe, type RecipeConflictDiff } from './conflictDiff';
 
 /** The bound form model (text fields are strings; trimmed/null-on-save). */
@@ -510,13 +511,16 @@ class RecipeEditStore {
     this.error = null;
     this.conflict = false;
     this.clearConflictDiff();
+    let requestId: string | null = null;
     try {
       const body = this.buildWriteRequest();
       if (overrideVersion != null) body.version = overrideVersion;
       if (this.recipeId != null) {
         await updateRecipe(this.recipeId, body);
       } else {
-        await createRecipe(body);
+        requestId = recipeAdds.idFor(this.currentUserId, body);
+        await createRecipe({ ...body, requestId });
+        recipeAdds.answered(this.currentUserId, requestId);
       }
       await this.safeDeleteDraft();
       this.dirty = false; // suppress the beforeunload nav-lock before navigating
@@ -526,11 +530,17 @@ class RecipeEditStore {
       // a conflict nor a client rejection, so it keeps the form like a network failure — it no longer
       // reads as "the recipe changed" and navigates away.
       if (e instanceof ApiError && e.isConflict) {
-        // Stale xmin token — someone else saved since we loaded. NON-destructive: keep the form (and
-        // dirty, so the nav-lock still guards) and show the conflict banner instead of navigating away. The
-        // banner first shows what differs (answer (c)), then offers keep-mine or use-theirs.
-        this.conflict = true;
-        await this.loadConflictDiff();
+        if (this.recipeId == null) {
+          this.error = e.message;
+          if (requestId) recipeAdds.answered(this.currentUserId, requestId);
+          showToast({ message: e.message, kind: 'error' });
+        } else {
+          // Stale xmin token — someone else saved since we loaded. NON-destructive: keep the form (and
+          // dirty, so the nav-lock still guards) and show the conflict banner instead of navigating away. The
+          // banner first shows what differs (answer (c)), then offers keep-mine or use-theirs.
+          this.conflict = true;
+          await this.loadConflictDiff();
+        }
       } else if (e instanceof ApiError && e.isClientRejection) {
         // Other 4xx (e.g. a 404 from a concurrent delete). On a 404 the recipe is gone, so its draft can never
         // save: delete it, or the draft-first load reopens it on every visit (quest adfe3d57). Other 4xx keep it.
@@ -637,6 +647,7 @@ class RecipeEditStore {
           return;
         }
       } else {
+        recipeAdds.forget(this.currentUserId, this.buildWriteRequest()); // the discarded recipe's save, before blanking
         this.form = { ...blankForm(), recipeType: 'main', servings: 4 };
         this.ingredients = [];
       }

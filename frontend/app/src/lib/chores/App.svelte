@@ -23,6 +23,7 @@
   import DigestSettings from './lib/components/DigestSettings.svelte';
   import PhotoLightbox from './lib/components/PhotoLightbox.svelte';
   import { assignableMembers } from './lib/assignable';
+  import { nextAttemptFor, openAddAttempt, type AddAttempt } from '#lib/data/addRequest.ts';
 
   // ───────────────────────────────────────────────────────────────────────
   // Root of the chores island. Fetches the ONE board payload into the shared
@@ -57,6 +58,7 @@
   // ── Quick-add + hand-off + edit + digest-settings dialog state ───────────
   let quickAddOpen = $state(false);
   let quickAddSubmitting = $state(false);
+  let createAttempt: AddAttempt = openAddAttempt();
   let handOffOpen = $state(false);
   let handOffChore = $state<ChoreDto | null>(null);
   // The shared member picker serves both "hand off / reassign" (held chores) and
@@ -171,9 +173,12 @@
   // ── Quick-add (create → optional two-step photo upload, council C2) ───────
   async function handleQuickAdd(value: QuickAddValue) {
     quickAddSubmitting = true;
+    const before = createAttempt;
     try {
       // 1. POST the create JSON (no file in the body).
-      const created = await store.create(value.request);
+      const attempt = (createAttempt = nextAttemptFor(createAttempt, value.request));
+      const created = await store.create(value.request, attempt);
+      createAttempt = openAddAttempt();
       // 2. Checklist items: a new chore has no id until now, so create each item
       //    against the returned id (versionless). One bad item shouldn't block.
       for (const title of value.subtasks) {
@@ -202,7 +207,12 @@
       showToast({ message: `Added “${created.name}”.`, kind: 'success' });
     } catch (e) {
       // Create rejected — keep the sheet open so the user can fix + retry.
-      if (e instanceof ApiError && e.isClientRejection) {
+      if (e instanceof ApiError && e.isConflict) {
+        createAttempt = openAddAttempt();
+        showToast({ message: e.message, kind: 'error' });
+      } else if (e instanceof ApiError && e.isClientRejection) {
+        // Refused outright, so nothing was saved: the sheet's send before it keeps its id, for the text it was sent with.
+        createAttempt = before;
         showToast({ message: "That chore couldn't be added — check the details.", kind: 'error' });
       } else {
         showToast({ message: 'Something went wrong adding the chore.', kind: 'error' });
@@ -478,6 +488,7 @@
   rooms={store.board?.rooms ?? []}
   onClose={() => (quickAddOpen = false)}
   onSubmit={handleQuickAdd}
+  onOpen={(kept) => (createAttempt = store.openCreateAttempt(kept ? createAttempt : null))}
 />
 
 <HandOffPicker

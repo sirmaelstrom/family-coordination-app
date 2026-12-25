@@ -55,6 +55,8 @@ export interface CreateChoreRequest {
   assignedUserIds?: number[];
   /** ISO date "YYYY-MM-DD" — first-due floor at creation (null/omitted = due now). No client date math (MN4). */
   snoozedUntil?: string | null;
+  /** One per quick-add submission, reused for retries, so a lost-answer retry is not saved twice. */
+  requestId?: string;
 }
 
 /** No assignee — assignment never moves via edit. Carries the version. */

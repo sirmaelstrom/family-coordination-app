@@ -96,6 +96,7 @@ export async function removeEntry(
 export interface QuickCreateRecipeBody {
   name: string;
   recipeType: RecipeType;
+  requestId?: string;
 }
 
 /** "New Recipe" tab → the created recipe summary (201). The caller then adds an entry with the new id. */

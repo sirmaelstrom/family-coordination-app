@@ -34,8 +34,10 @@ export async function getRecipe(recipeId: number): Promise<RecipeFullDto> {
   return apiGet<RecipeFullDto>(`${BASE}/${recipeId}`);
 }
 
-/** #3 Create → the saved recipe (201). */
-export async function createRecipe(body: RecipeWriteRequest): Promise<RecipeFullDto> {
+export type CreateRecipeRequest = RecipeWriteRequest & { requestId?: string };
+
+/** #3 Create → the saved recipe (201, or 200 when replaying a retried requestId). */
+export async function createRecipe(body: CreateRecipeRequest): Promise<RecipeFullDto> {
   return apiSend<RecipeFullDto>(`${BASE}`, 'POST', body);
 }
 

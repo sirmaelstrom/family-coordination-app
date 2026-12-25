@@ -18,6 +18,7 @@
     type ImportOutcome,
   } from '../importFlow';
   import Toasts from '#lib/shared/Toasts.svelte';
+  import { AttemptTracker } from '#lib/data/addRequest.ts';
 
   interface Props {
     open: boolean;
@@ -38,6 +39,13 @@
   // ONE outcome (the importFlow state machine — quest 1a8b49ea); every flag the template
   // reads is a projection of it, so there are no hand-maintained clear-lists left to drift.
   let outcome = $state<ImportOutcome | null>(null);
+
+  // One request id per opening: tapping Add Recipe again on the same preview after a lost answer is a retry, and is
+  // answered with the recipe already saved. Reopening starts a new one; importing the same address again is caught
+  // by the preview's "already imported". A save, a conflict and "Import Anyway" start a new one too.
+  let confirmAttempt = new AttemptTracker();
+  /** Counts the dialog's closings: an answer that arrives after its opening closed changes nothing on the page. */
+  let opening = 0;
 
   let phase = $derived(
     outcome?.kind === 'preview' || outcome?.kind === 'partial' ? 'preview' : 'url',
@@ -78,6 +86,8 @@
 
   function handleClose(): void {
     reset();
+    opening++;
+    confirmAttempt = new AttemptTracker();
     onClose();
   }
 
@@ -91,20 +101,26 @@
     if (!url.trim() || importing) return;
     importing = true;
     outcome = null;
+    // "Import Anyway" is asked for after being told the recipe is already there: a second copy, on purpose.
+    if (force) confirmAttempt.reset();
+    const mine = opening;
     try {
       // The response→outcome decision ladder lives in importFlow.decodePreview.
-      outcome = decodePreview(await previewImport(url.trim(), force));
+      const answer = await previewImport(url.trim(), force);
+      if (mine === opening) outcome = decodePreview(answer);
     } catch (e) {
       if (e instanceof ApiError) {
         console.warn(`Recipe import preview failed (HTTP ${e.status}):`, e.message);
       }
-      outcome = {
-        kind: 'error',
-        message: "Couldn't import that recipe right now.",
-        offerManual: true,
-      };
+      if (mine === opening) {
+        outcome = {
+          kind: 'error',
+          message: "Couldn't import that recipe right now.",
+          offerManual: true,
+        };
+      }
     } finally {
-      importing = false;
+      if (mine === opening) importing = false;
     }
   }
 
@@ -115,14 +131,20 @@
 
     confirming = true;
     confirmError = null;
+    const attempt = confirmAttempt;
+    const mine = opening;
     try {
-      const created = await createRecipe(body);
-      onImported(created.recipeId);
+      const created = await createRecipe({ ...body, requestId: attempt.idFor(body) });
+      attempt.reset();
+      if (mine === opening) onImported(created.recipeId);
     } catch (e) {
       if (e instanceof ApiError) {
         console.warn(`Recipe import save failed (HTTP ${e.status}):`, e.message);
       }
-      confirmError = "Couldn't save the recipe right now.";
+      const refused = e instanceof ApiError && e.isConflict;
+      if (refused) attempt.reset();
+      if (mine !== opening) return;
+      confirmError = refused ? (e as ApiError).message : "Couldn't save the recipe right now.";
       confirming = false;
     }
   }

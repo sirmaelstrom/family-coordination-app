@@ -4,21 +4,14 @@
  * category, or another list on screen, is a new submission with a new id: the server would refuse the old id with
  * other values, and the shopper's edit must never be dropped.
  */
-export interface AddAttempt {
-  requestId: string;
-  /** The list and values last sent under requestId, or null before the first send. */
-  sent: string | null;
-}
+import {
+  newRequestId,
+  nextAttemptFor,
+  openAddAttempt,
+  type AddAttempt,
+} from '#lib/data/addRequest.ts';
 
-export function newRequestId(): string {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16)); // randomUUID is missing outside secure contexts
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-export function openAddAttempt(newId: () => string = newRequestId): AddAttempt {
-  return { requestId: newId(), sent: null };
-}
+export { newRequestId, openAddAttempt, type AddAttempt };
 
 export function nextAddAttempt(
   prev: AddAttempt,
@@ -26,9 +19,7 @@ export function nextAddAttempt(
   value: object,
   newId: () => string = newRequestId,
 ): AddAttempt {
-  const key = JSON.stringify([listId, value]);
-  if (prev.sent === null || prev.sent === key) return { requestId: prev.requestId, sent: key };
-  return { requestId: newId(), sent: key };
+  return nextAttemptFor(prev, [listId, value], newId);
 }
 
 /** An add whose outcome is unknown: still on the wire, or failed with no list load since that would show it. */

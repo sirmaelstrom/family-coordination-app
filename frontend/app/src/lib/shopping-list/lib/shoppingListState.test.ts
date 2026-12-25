@@ -550,6 +550,21 @@ describe('ShoppingListState on one Resource (41337b6f slice 8)', () => {
     expect(sl.unsettledAdd?.requestId).toBe('req-limited1');
   });
 
+  it('a different add refused outright after a lost one keeps the lost one, so retyping it is a retry', async () => {
+    const milk = { name: 'Milk', quantity: 1, unit: null, category: 'Dairy' };
+    const oatMilk = { ...milk, name: 'Oat milk' };
+    vi.mocked(getList).mockRejectedValue(new TypeError('Failed to fetch')); // no refresh lands
+    vi.mocked(addItem).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect(await sl.addItem(milk, { requestId: 'req-lostmilk', sent: JSON.stringify([1, milk]) })).toBe('failed');
+    await sl.settled();
+    vi.mocked(addItem).mockRejectedValueOnce(new ApiError(400, 'Name is too long.'));
+    expect(await sl.addItem(oatMilk, { requestId: 'req-oatmilk1', sent: JSON.stringify([1, oatMilk]) })).toBe('rejected');
+    await sl.settled();
+    expect(sl.unsettledAdd?.requestId).toBe('req-lostmilk');
+    const reopened = nextAddAttempt(reopenAddAttempt(sl.unsettledAdd, sl.currentListId, () => 'fresh-id'), 1, { ...milk }, () => 'other-id');
+    expect(reopened.requestId).toBe('req-lostmilk');
+  });
+
   it("a repeat of an add someone removed shows the server's words, not 'list changed'", async () => {
     const said = 'That item was already added, and has since been removed from the list. It was not added again.';
     vi.mocked(showToast).mockClear();
