@@ -75,7 +75,7 @@ public sealed class SmallPhotos(ILogger<SmallPhotos> logger)
 
     private string? TryMake(string originalFullPath, string smallPath)
     {
-        string? partial = null;
+        string? unfinished = null;
         try
         {
             using var small = Shrink(originalFullPath);
@@ -83,9 +83,9 @@ public sealed class SmallPhotos(ILogger<SmallPhotos> logger)
 
             Directory.CreateDirectory(Path.GetDirectoryName(smallPath)!);
             // Written aside and moved, so a reader never sees half a file and a crash leaves no broken copy behind.
-            partial = $"{smallPath}.{Guid.NewGuid():N}.tmp";
-            using (var stream = File.Create(partial)) small.SaveTo(stream);
-            File.Move(partial, smallPath, overwrite: true);
+            unfinished = $"{smallPath}.{Guid.NewGuid():N}.tmp";
+            using (var stream = File.Create(unfinished)) small.SaveTo(stream);
+            File.Move(unfinished, smallPath, overwrite: true);
             // The photo may have been deleted meanwhile. A delete removes the original first and then its copy, so
             // whichever of the two finishes last leaves nothing behind.
             if (File.Exists(originalFullPath)) return smallPath;
@@ -95,9 +95,9 @@ public sealed class SmallPhotos(ILogger<SmallPhotos> logger)
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Could not make a small copy of {FileName}; serving the original", Path.GetFileName(originalFullPath));
-            if (partial is not null)
+            if (unfinished is not null)
             {
-                try { File.Delete(partial); } catch { /* best-effort cleanup */ }
+                try { File.Delete(unfinished); } catch { /* best-effort cleanup */ }
             }
             return null;
         }
