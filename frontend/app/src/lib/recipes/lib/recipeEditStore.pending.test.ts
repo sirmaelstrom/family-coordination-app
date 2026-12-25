@@ -168,6 +168,24 @@ describe('a new recipe saved during an outage is saved once', () => {
     expect(sentIds()[1]).not.toBe(sentIds()[0]);
   });
 
+  it('discarding one recipe keeps another tab’s waiting save', async () => {
+    api.createRecipe.mockRejectedValueOnce(offline());
+    await (await typeSoup()).save();
+    const other = await openNewRecipe();
+    other.form.name = 'Bean Chili';
+    api.createRecipe.mockRejectedValueOnce(offline());
+    await other.save();
+
+    await (await typeSoup()).discardDraft();
+
+    const chiliAgain = await openNewRecipe();
+    chiliAgain.form.name = 'Bean Chili';
+    api.createRecipe.mockResolvedValueOnce(saved(41));
+    await chiliAgain.save();
+    const [, chili, chiliRetry] = sentIds();
+    expect(chiliRetry).toBe(chili);
+  });
+
   it('another person signed in on the same device never sends the first one’s request id', async () => {
     api.createRecipe.mockRejectedValueOnce(offline());
     await (await typeSoup(1)).save();

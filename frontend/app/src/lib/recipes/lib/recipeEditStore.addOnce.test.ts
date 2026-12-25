@@ -19,7 +19,6 @@ vi.mock('$app/paths', () => ({ resolve: (id: string) => id }));
 vi.mock('#lib/shared/toast-store.svelte.ts', () => ({ showToast: vi.fn() }));
 
 import { recipeEditStore } from './recipeEditStore.svelte';
-import { recipeAdds } from './pendingAdds';
 import { ApiError, createRecipe, deleteDraft, getCategories, getDraft } from './api';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
 import type { RecipeFullDto } from './types';
@@ -30,7 +29,12 @@ describe('recipeEditStore new-recipe create add-once', () => {
     vi.mocked(getCategories).mockResolvedValue([]);
     vi.mocked(getDraft).mockResolvedValue(null);
     vi.mocked(deleteDraft).mockResolvedValue(undefined);
-    recipeAdds.clear(0);
+    const items = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => items.get(k) ?? null,
+      setItem: (k: string, v: string) => void items.set(k, v),
+      removeItem: (k: string) => void items.delete(k),
+    });
     await recipeEditStore.load(null);
     recipeEditStore.form.name = 'Lentil Soup';
     recipeEditStore.form.instructions = 'Simmer 30 minutes.';

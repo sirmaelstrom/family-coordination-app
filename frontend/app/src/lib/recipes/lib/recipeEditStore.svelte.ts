@@ -647,9 +647,9 @@ class RecipeEditStore {
           return;
         }
       } else {
+        recipeAdds.forget(this.currentUserId, this.buildWriteRequest()); // the discarded recipe's save, before blanking
         this.form = { ...blankForm(), recipeType: 'main', servings: 4 };
         this.ingredients = [];
-        recipeAdds.clear(this.currentUserId);
       }
       this.dirty = false;
       showToast({ message: 'Draft discarded.', kind: 'info' });

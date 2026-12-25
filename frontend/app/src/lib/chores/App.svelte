@@ -173,6 +173,7 @@
   // ── Quick-add (create → optional two-step photo upload, council C2) ───────
   async function handleQuickAdd(value: QuickAddValue) {
     quickAddSubmitting = true;
+    const before = createAttempt;
     try {
       // 1. POST the create JSON (no file in the body).
       const attempt = (createAttempt = nextAttemptFor(createAttempt, value.request));
@@ -210,6 +211,8 @@
         createAttempt = openAddAttempt();
         showToast({ message: e.message, kind: 'error' });
       } else if (e instanceof ApiError && e.isClientRejection) {
+        // Refused outright, so nothing was saved: the sheet's send before it keeps its id, for the text it was sent with.
+        createAttempt = before;
         showToast({ message: "That chore couldn't be added — check the details.", kind: 'error' });
       } else {
         showToast({ message: 'Something went wrong adding the chore.', kind: 'error' });
