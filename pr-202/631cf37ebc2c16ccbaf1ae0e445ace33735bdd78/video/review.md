@@ -1,17 +1,15 @@
-### Video review: PASS
+### Video review: DID-NOT-RUN (the judge did not read 20 of 24 panel(s): p02, p03, p04, p05, p06, p07, p08, p09, p10, p11, p12, p13, p14, p15, p17, p18, p19, p21, p22, p23)
 
-![19 s clip](clip.gif)
+![60 s clip](clip.gif)
 
-[clip.mp4](clip.mp4) (18.6 s, holds 3 moment(s) for 1.5 s)
+[clip.mp4](clip.mp4) (60.0 s, played at 2.836×, holds 1 moment(s) for 1.5 s)
 
 | at | severity | what a person sees | expected |
 |---|---|---|---|
-| 0:10.20 | minor | On each navigation the page body is replaced for a few frames by a centered 'Loading...' text. The page header and footer are still visible while this happens, so the content blanks briefly. This repeats on every tab switch (p02, p03, p05, p06). | The old view should stay in place until the next one is ready, or the transition should show a skeleton, so the content does not blank out. |
-| 0:11.24 | minor | Between Chores and Shopping List the content area is completely blank for a few frames, with no Loading text, before the Shopping List view appears. | A direct switch, or a loading state that is consistent with the other views. |
-| 0:12.84 | minor | Between Recipes and Settings the content area is blank for a few frames, and the footer disappears too, before Settings appears. | A direct switch with no blank frame. |
+| 0:01.00 | major | For a single frame at 1:38.96 the whole recipe form body goes blank (a dark empty screen between the nav bar and the top). It then reappears with the same content. The form sits idle both before and after, so a person would see a flash. | The recipe form should stay steady and not blank out while idle. |
 
-Judge: The run is a tour through the app's tabs. Every view loaded correctly with no errors or broken layout, but each navigation passes through a brief blank or 'Loading...' frame, so content blanks for a moment on every tab switch.
+Judge: I read only 4 of the 24 panels (p01, p16, p20, p24), so the other 20 are unchecked; of the four, only p24 shows a defect, a one-frame blank flash of the recipe form near 1:38.96, and p01, p16 and p20 look like normal page loads and toast transitions.
 
-<sub>14.1 s recording at 25 fps · every frame compared · 7 moment(s) of change, 0 flash(es) · 7 panel(s) shown to the judge · judge claude-sonnet-5-5 read 7/7, $0.143, 9 s. Runner verdict: red.</sub>
+<sub>165.9 s recording at 25 fps · every frame compared · 94 moment(s) of change, 0 flash(es) · 24 panel(s) shown to the judge · judge claude-sonnet-5-5 read 4/24, $0.067, 8 s. Runner verdict: none.</sub>
 
 > Reviewer: this clip and the findings table are this PR's evidence of how the UI behaved, from a recording of the real run, watched frame by frame. A review sandbox cannot start a browser, so read them instead of trying one, and say in your review which finding (or "none") you relied on.
