@@ -163,6 +163,40 @@ public sealed class SmallPhotosTests : IDisposable
         File.Exists(small).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task WhenTheFirstCallerGivesUp_TheCopyIsStillFinished()
+    {
+        var original = Write("photo.jpg", Encode(Quadrants(3000, 2000), SKEncodedImageFormat.Jpeg));
+        using var hungUp = new CancellationTokenSource();
+
+        var first = _photos.GetAsync(original, hungUp.Token);
+        var second = _photos.GetAsync(original);
+        await hungUp.CancelAsync();
+
+        await first.Invoking(f => f).Should().ThrowAsync<OperationCanceledException>();
+        (await second).Should().Be(SmallPhotos.PathFor(original));
+    }
+
+    [Fact]
+    public async Task APhotoDeletedWhileItsCopyIsMade_LeavesNothingBehind()
+    {
+        var environment = new Mock<IWebHostEnvironment>();
+        environment.Setup(e => e.WebRootPath).Returns(_webRoot);
+        var images = new ImageService(environment.Object, NullLogger<ImageService>.Instance);
+        var bytes = Encode(Quadrants(1200, 900), SKEncodedImageFormat.Jpeg);
+
+        // The delete lands a little later each time, from before the copy is started until after it is done.
+        for (var i = 0; i < 40; i++)
+        {
+            var making = _photos.GetAsync(Write($"photo{i}.jpg", bytes));
+            await Task.Delay(TimeSpan.FromMilliseconds(i));
+            await images.DeleteImageAsync($"/uploads/1/photo{i}.jpg", 1);
+            await making;
+        }
+
+        FilesUnder(_uploads).Should().BeEmpty();
+    }
+
     // ─── Pictures ───────────────────────────────────────────────────────────────────
 
     private string Write(string name, byte[] bytes)
