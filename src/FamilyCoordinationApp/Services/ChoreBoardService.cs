@@ -234,6 +234,58 @@ public class ChoreBoardService(
         return new ChoreHomeStatsDto(chores.Count, overdue, dueToday, upForGrabs);
     }
 
+    /// <summary>How long a one-off chore waits before Home asks about it, and again after it is kept.</summary>
+    internal const int AskAfterDays = 60;
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<OldChoreDto>> GetOldChoresAsync(
+        int householdId,
+        DateTime? now = null,
+        CancellationToken cancellationToken = default)
+    {
+        var today = ChoreStatusCalculator.LocalDate(now ?? timeProvider.GetUtcNow().UtcDateTime, timeZone);
+        var latest = today.AddDays(-AskAfterDays);
+
+        await using var context = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        var chores = await context.Chores
+            .Where(c => c.Status == ChoreStatus.Active && c.RecurrenceMode == RecurrenceMode.OneOff
+                && ((c.SnoozedUntil ?? c.AnchorDate) == null || (c.SnoozedUntil ?? c.AnchorDate) <= latest))
+            .Select(c => new
+            {
+                c.ChoreId,
+                c.Name,
+                c.Icon,
+                DueOn = c.SnoozedUntil ?? c.AnchorDate,
+                c.CreatedAt,
+                c.LastContributionAt,
+                c.LastCompletedAt,
+                LastSnoozedAt = context.ChoreSnoozeEvents
+                    .Where(e => e.ChoreId == c.ChoreId)
+                    .OrderByDescending(e => e.SetAt)
+                    .Select(e => (DateTime?)e.SetAt)
+                    .FirstOrDefault(),
+                c.Version,
+            })
+            .ToListAsync(cancellationToken);
+
+        return chores
+            .Select(c =>
+            {
+                var addedOn = ChoreStatusCalculator.LocalDate(c.CreatedAt, timeZone);
+                var touched = new[] { c.LastContributionAt, c.LastCompletedAt, c.LastSnoozedAt }
+                    .OfType<DateTime>()
+                    .Select(at => ChoreStatusCalculator.LocalDate(at, timeZone));
+                var waitingSince = touched.Append(addedOn).Append(c.DueOn ?? addedOn).Max();
+                return (Chore: new OldChoreDto(c.ChoreId, c.Name, c.Icon, c.DueOn, addedOn, c.Version), WaitingSince: waitingSince);
+            })
+            .Where(c => c.WaitingSince <= latest)
+            .OrderBy(c => c.WaitingSince)
+            .ThenBy(c => c.Chore.Id)
+            .Select(c => c.Chore)
+            .ToList();
+    }
+
     /// <inheritdoc />
     public ChoreDto ProjectChore(Chore chore, DateTime now, TimeZoneInfo timeZone, IReadOnlyList<int> roomIds)
     {

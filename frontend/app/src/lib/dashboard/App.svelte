@@ -1,12 +1,14 @@
 <script lang="ts">
   // The day on one page: tonight's dinner, the chores that are due and what is still to buy, side by side on a wide
-  // screen, then the dinners after tonight's. Read-only: every part opens the page it is about.
+  // screen, then the dinners after tonight's. Every part opens the page it is about; the one thing
+  // answered here is whether a very old chore is still needed.
   import { untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { resolve } from '$app/paths';
   import type { MealPlanEntryDto } from '#lib/meal-plan/lib/types.ts';
   import type { MealType, ShellContext } from './lib/types';
   import { dashboardStore as store } from './lib/dashboardStore.svelte';
+  import OldChores from './lib/components/OldChores.svelte';
   import { DINNERS_AHEAD, kitchen } from './lib/kitchen.svelte';
   import { addDays, dayLong, monthDay, weekdayLong, weekdayShort } from '#lib/meal-plan/lib/dates.ts';
   import { TodayClock } from '#lib/meal-plan/lib/today.svelte.ts';
@@ -113,7 +115,8 @@
       .filter((a) => a.left > 0)
       .map((a) => ({ name: a.name, items: a.items.filter((i) => !i.isChecked).map((i) => i.name) })),
   );
-  const otherLists = $derived((kitchen.lists ?? []).filter((l) => l.id !== kitchen.topList?.id));
+  const left = $derived(kitchen.topList ? kitchen.topList.items.filter((i) => !i.isChecked).length : (store.data?.shopping.remaining ?? 0));
+  const otherLists = $derived((kitchen.lists ?? []).filter((l) => l.id !== kitchen.topList?.id && l.uncheckedCount > 0));
 
   // ── Chores ────────────────────────────────────────────────────────────────
   const CHORES_SHOWN = 7;
@@ -122,6 +125,12 @@
       .filter((c) => !c.isSnoozed && (c.dueState === 'overdue' || c.dueState === 'dueToday'))
       .toSorted((a, b) => Number(b.dueState === 'overdue') - Number(a.dueState === 'overdue')),
   );
+  /** The chores listed by name come from their own read, so they follow an answer too. */
+  async function answer(saved: Promise<boolean>): Promise<boolean> {
+    const ok = await saved;
+    void kitchen.load(clock.value);
+    return ok;
+  }
   const holder = (id: number | null) => (id == null ? null : (kitchen.chores?.members.find((m) => m.userId === id) ?? null));
 </script>
 
@@ -210,32 +219,31 @@
           </ul>
           {#if due.length > CHORES_SHOWN}<a class="more" href={resolve('/chores')}>See {due.length - CHORES_SHOWN} more</a>{/if}
         {/if}
+        <OldChores chores={store.data.oldChores} today={store.data.today} onKeep={(c) => answer(store.keepOldChore(c))} onDelete={(c) => answer(store.deleteOldChore(c))} />
       </section>
 
       <section class="part buy">
         <h2>
           <a href={resolve('/shopping-list')}>Still to buy</a>
-          {#if kitchen.topList && toBuy.length}<small>{kitchen.topList.items.filter((i) => !i.isChecked).length}</small>{/if}
+          {#if left}<small>{left}</small>{/if}
         </h2>
-        {#if store.data.shopping.remaining === 0}
-          <p class="quiet">Nothing left to buy.</p>
-        {:else}
-          {#if toBuy.length}
-            <a class="aisles" href={resolve('/shopping-list')}>
-              {#each toBuy as aisle (aisle.name)}
-                <span><b>{aisle.name}</b> {aisle.items.join(', ')}</span>
-              {/each}
-            </a>
-          {/if}
-          {#if otherLists.length}
-            <ul class="lists">
-              {#each otherLists as l (l.id)}
-                <li>
-                  <a href={resolve('/shopping-list/[listId]', { listId: String(l.id) })}><b>{l.name}</b> <small>{l.uncheckedCount} left</small></a>
-                </li>
-              {/each}
-            </ul>
-          {/if}
+        {#if left === 0}
+          <p class="quiet">{otherLists.length && kitchen.topList ? `Nothing left on ${kitchen.topList.name}.` : 'Nothing left to buy.'}</p>
+        {:else if toBuy.length}
+          <a class="aisles" href={resolve('/shopping-list')}>
+            {#each toBuy as aisle (aisle.name)}
+              <span><b>{aisle.name}</b> {aisle.items.join(', ')}</span>
+            {/each}
+          </a>
+        {/if}
+        {#if otherLists.length}
+          <ul class="lists">
+            {#each otherLists as l (l.id)}
+              <li>
+                <a href={resolve('/shopping-list/[listId]', { listId: String(l.id) })}><b>{l.name}</b> <small>{l.uncheckedCount} left</small></a>
+              </li>
+            {/each}
+          </ul>
         {/if}
       </section>
     </div>

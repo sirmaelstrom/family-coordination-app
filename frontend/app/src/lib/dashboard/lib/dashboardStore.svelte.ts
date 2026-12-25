@@ -1,5 +1,6 @@
-import type { DashboardDto, DashboardMealDto, MealType, ShellContext } from './types';
+import type { DashboardDto, DashboardMealDto, MealType, OldChoreDto, ShellContext } from './types';
 import { getDashboard } from './api';
+import { deleteChore, keepChore } from '#lib/chores/lib/api.ts';
 import { Resource } from '#lib/data/resource.svelte.ts';
 
 /** A meal-type group for the Today's Meals card (preserves the server's MealType ordering). */
@@ -10,9 +11,8 @@ export interface MealGroup {
 
 /**
  * The dashboard island store (Svelte-5 rune rule: export the class INSTANCE, never a
- * reassigned `$state`). Read-only — one aggregate GET, then liveness/refocus reconcile.
- * No writes ⇒ no optimistic/draft machinery; the one race guard is the Resource's load ordering
- * (a slow earlier load that resolves after a newer one is dropped).
+ * reassigned `$state`). One aggregate GET, then liveness/refocus reconcile. The only writes are the two
+ * answers about an old chore; the Resource orders them against the loads.
  */
 export class DashboardStore {
   data = $state<DashboardDto | null>(null);
@@ -68,6 +68,35 @@ export class DashboardStore {
   /** Load the aggregate. Guarded so an out-of-order (stale) response is ignored. */
   async load(): Promise<void> {
     await this.#resource.load();
+  }
+
+  /** Still wanted: Home stops asking about it for a while. */
+  keepOldChore(chore: OldChoreDto): Promise<boolean> {
+    return this.#answer(chore, () => keepChore(chore.id, chore.version));
+  }
+
+  deleteOldChore(chore: OldChoreDto): Promise<boolean> {
+    return this.#answer(chore, () => deleteChore(chore.id, chore.version));
+  }
+
+  /** The question goes away at once and comes back if the answer didn't reach the server. */
+  async #answer(chore: OldChoreDto, call: () => Promise<unknown>): Promise<boolean> {
+    const changed = 'That chore changed. Here is how it is now.';
+    const outcome = await this.#resource.mutate({
+      key: chore.id,
+      optimistic: () => {
+        const before = this.data;
+        if (!before) return;
+        this.data = { ...before, oldChores: before.oldChores.filter((c) => c.id !== chore.id) };
+        return () => {
+          if (this.data) this.data = { ...this.data, oldChores: [chore, ...this.data.oldChores] };
+        };
+      },
+      call,
+      reload: 'always',
+      messages: { conflict: changed, rejected: changed, failed: 'Could not save your answer. Try again.' },
+    });
+    return outcome === 'ok';
   }
 
   /** Liveness tick + error reconcile — just re-load; the Resource drops stale ticks. */

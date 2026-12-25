@@ -58,13 +58,31 @@ public class ShoppingListService(
     {
         await using var context = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-        return await context.ShoppingLists
-            .Where(sl => !sl.IsArchived)
-            .OrderByDescending(sl => sl.CreatedAt)
+        return await ActiveCurrentFirst(context)
             .Include(sl => sl.Items)
                 .ThenInclude(i => i.AddedBy)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<ShoppingListCounts> GetCurrentListCountsAsync(int householdId, CancellationToken cancellationToken = default)
+    {
+        await using var context = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        return await ActiveCurrentFirst(context)
+            .Select(sl => new ShoppingListCounts(sl.Items.Count(i => !i.IsChecked), sl.Items.Count(i => i.IsChecked)))
+            .FirstOrDefaultAsync(cancellationToken) ?? new ShoppingListCounts(0, 0);
+    }
+
+    /// <summary>
+    /// The lists still in use, the current one first: a favorite before the others, then the newest. The shopping page
+    /// opens on the first, and Home counts it.
+    /// </summary>
+    private static IQueryable<ShoppingList> ActiveCurrentFirst(ApplicationDbContext context) =>
+        context.ShoppingLists
+            .Where(sl => !sl.IsArchived)
+            .OrderByDescending(sl => sl.IsFavorite)
+            .ThenByDescending(sl => sl.CreatedAt)
+            .ThenByDescending(sl => sl.ShoppingListId);
 
     public async Task<List<ShoppingList>> GetArchivedShoppingListsAsync(int householdId, bool? favoritesOnly = null, CancellationToken cancellationToken = default)
     {

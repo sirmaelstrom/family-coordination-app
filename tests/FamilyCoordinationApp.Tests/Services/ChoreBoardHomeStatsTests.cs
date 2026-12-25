@@ -272,8 +272,8 @@ public class ChoreBoardHomeStatsTests
         dbFactory.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => TestTenancy.Context(_options, _tenant));
         var shopping = new Mock<FamilyCoordinationApp.Services.Interfaces.IShoppingListService>();
-        shopping.Setup(s => s.GetActiveShoppingListsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([]);
+        shopping.Setup(s => s.GetCurrentListCountsAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FamilyCoordinationApp.Services.Interfaces.ShoppingListCounts(0, 0));
         var mealPlans = new Mock<FamilyCoordinationApp.Services.Interfaces.IMealPlanService>();
         mealPlans.Setup(m => m.GetWeekStartDate(It.IsAny<DateOnly>())).Returns(Today);
         var clock = new Mock<IHouseholdClock>();
