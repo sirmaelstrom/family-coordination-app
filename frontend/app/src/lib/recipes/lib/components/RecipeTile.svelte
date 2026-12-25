@@ -30,7 +30,7 @@
 <li class:card={!recipe.imagePath}>
   <a {href} onclick={open} aria-label={recipe.name}>
     <span class="picture">
-      <Dish name={recipe.name} imagePath={recipe.imagePath} seed={recipe.recipeId} contents={recipe.ingredientPreview} inset={14} beside={from == null ? 34 : 0} lazy />
+      <Dish name={recipe.name} imagePath={recipe.imagePath} seed={recipe.recipeId} contents={recipe.ingredientPreview} inset={14} beside={from == null ? 34 : 0} tile lazy />
     </span>
     {#if recipe.imagePath}<span class="name">{typeset(recipe.name)}</span>{/if}
   </a>

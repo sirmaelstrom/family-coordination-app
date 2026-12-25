@@ -3,6 +3,7 @@
   // household's uploaded images (GET /images), click to select, confirm to apply.
   import Icon from '#lib/shell/Icon.svelte';
   import { backCloses } from '#lib/shared/back-closes.svelte.ts';
+  import { smallPhoto } from '#lib/shared/smallPhoto.ts';
   import { listImages, ApiError } from '../api';
   import Toasts from '#lib/shared/Toasts.svelte';
 
@@ -88,7 +89,7 @@
                 onclick={() => toggle(image)}
                 aria-pressed={selected === image}
               >
-                <img src={image} alt="Recipe option" loading="lazy" decoding="async" />
+                <img src={smallPhoto(image)} alt="Recipe option" loading="lazy" decoding="async" />
                 {#if selected === image}
                   <span aria-hidden="true"><Icon name="check" size={26} weight={2.6} /></span>
                 {/if}

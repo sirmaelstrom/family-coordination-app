@@ -155,7 +155,7 @@
     onclick={() => add({ recipeId: r.recipeId })}
   >
     <span class="pic" class:card={!r.imagePath}>
-      <Dish name={r.name} imagePath={r.imagePath} seed={r.recipeId} contents={on ? [] : r.ingredientPreview} {lazy} />
+      <Dish name={r.name} imagePath={r.imagePath} seed={r.recipeId} contents={on ? [] : r.ingredientPreview} tile {lazy} />
       {#if on}<span class="on">{on.join(', ')}</span>{/if}
     </span>
     {#if r.imagePath}<span class="name">{r.name}</span>{/if}

@@ -34,7 +34,7 @@
       {#each ideas as r (r.recipeId)}
         <li>
           <button type="button" aria-label="Add {r.name}" onclick={() => planner.put(slot, { recipeId: r.recipeId })}>
-            <span class="pic"><Dish name={r.name} imagePath={r.imagePath} seed={r.recipeId} contents={r.ingredientPreview} lazy={!near} /></span>
+            <span class="pic"><Dish name={r.name} imagePath={r.imagePath} seed={r.recipeId} contents={r.ingredientPreview} tile lazy={!near} /></span>
             {#if r.imagePath}<span class="name">{r.name}</span>{/if}
           </button>
         </li>

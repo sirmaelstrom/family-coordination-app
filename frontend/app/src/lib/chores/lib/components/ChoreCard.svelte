@@ -6,6 +6,7 @@
   import Icon from '#lib/shell/Icon.svelte';
   import { dndzone, type DndEvent } from 'svelte-dnd-action';
   import { dropReplayedClick } from '#lib/shared/dnd.ts';
+  import { smallPhoto } from '#lib/shared/smallPhoto.ts';
   import { dropSecondTap } from '#lib/shared/tap.ts';
 
   // One chore as a row: what it is, when, who has it, and the one thing you would do with it next. The
@@ -259,7 +260,7 @@
   <div class="row">
     <button type="button" class="what" aria-expanded={open} onclick={() => (open = !open)}>
       <span class="icon" aria-hidden="true">
-        {#if chore.photoPath}<img src={chore.photoPath} alt="" loading="lazy" />{:else}{chore.icon || '•'}{/if}
+        {#if chore.photoPath}<img src={smallPhoto(chore.photoPath)} alt="" loading="lazy" />{:else}{chore.icon || '•'}{/if}
       </span>
       <span class="words">
         <span class="name">{chore.name}</span>
@@ -336,7 +337,7 @@
       </ul>
       {#if chore.photoPath}
         <button type="button" class="photo" data-action="photo" onclick={() => showPhoto(chore.photoPath, chore.name)} aria-label="View photo for {chore.name}">
-          <img src={chore.photoPath} alt="" loading="lazy" />
+          <img src={smallPhoto(chore.photoPath)} alt="" loading="lazy" />
         </button>
       {/if}
 
