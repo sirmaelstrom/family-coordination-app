@@ -306,6 +306,7 @@ const dashboard = objectOf({
   chores: objectOf({ activeTotal: num, overdue: num, dueToday: num, upForGrabs: num }),
   shopping: objectOf({ remaining: num, checked: num, total: num }),
   todaysMeals: arrayOf(objectOf({ mealType, displayName: str })),
+  oldChores: arrayOf(objectOf({ id: num, name: str, icon: str, dueOn: nullable(str), addedOn: str, version: num })),
 });
 
 // ── Meal plan (Fixtures/MealPlanBoard/board.json) ───────────────────────────

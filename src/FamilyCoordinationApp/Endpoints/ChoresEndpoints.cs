@@ -49,6 +49,7 @@ public static class ChoresEndpoints
         group.MapPost("/{choreId:int}/handoff", HandOffChore);
         group.MapPost("/{choreId:int}/complete", CompleteChore);
         group.MapPatch("/{choreId:int}/snooze", SnoozeChore);
+        group.MapPost("/{choreId:int}/keep", KeepChore);
         group.MapPost("/{choreId:int}/roster/assign", AssignRoster);
         group.MapPost("/{choreId:int}/roster/commit", CommitRoster);
         group.MapPost("/{choreId:int}/roster/leave", LeaveRoster);
@@ -344,6 +345,21 @@ public static class ChoresEndpoints
         }
 
         var chore = await svc.SnoozeAsync(caller.HouseholdId, choreId, caller.UserId, until, req.Version, ct);
+        return Results.Ok(await Project(boardService, chore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+    }
+
+    private static async Task<IResult> KeepChore(
+        int choreId,
+        VersionRequest req,
+        CallerScope caller,
+        IChoreService svc,
+        IChoreBoardService boardService,
+        TimeProvider timeProvider,
+        TimeZoneInfo timeZone,
+        IDbContextFactory<ApplicationDbContext> dbFactory,
+        CancellationToken ct)
+    {
+        var chore = await svc.KeepAsync(caller.HouseholdId, choreId, caller.UserId, req.Version, ct);
         return Results.Ok(await Project(boardService, chore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
     }
 

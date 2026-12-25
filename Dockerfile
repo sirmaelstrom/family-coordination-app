@@ -16,7 +16,8 @@ WORKDIR /src
 
 # Copy project file and restore dependencies
 COPY src/FamilyCoordinationApp/FamilyCoordinationApp.csproj ./FamilyCoordinationApp/
-RUN dotnet restore FamilyCoordinationApp/FamilyCoordinationApp.csproj
+# One runtime: without it, publish also ships the image library's native files for every other platform (470 MB).
+RUN dotnet restore FamilyCoordinationApp/FamilyCoordinationApp.csproj -r linux-x64
 
 # Copy source and the SPA build output (served at root)
 COPY src/FamilyCoordinationApp/ ./FamilyCoordinationApp/
@@ -26,6 +27,7 @@ COPY --from=app-spa-node-build /frontend/build/ ./FamilyCoordinationApp/wwwroot/
 WORKDIR /src/FamilyCoordinationApp
 RUN dotnet publish \
     -c Release \
+    -r linux-x64 --self-contained false \
     -o /app/publish
 RUN echo "=== Checking publish output ===" && \
     ls -la /app/publish/wwwroot/ && \

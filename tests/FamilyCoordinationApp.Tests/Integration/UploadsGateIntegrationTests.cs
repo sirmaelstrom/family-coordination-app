@@ -2,9 +2,11 @@ using System.Net;
 using FluentAssertions;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
+using FamilyCoordinationApp.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SkiaSharp;
 
 namespace FamilyCoordinationApp.Tests.Integration;
 
@@ -176,6 +178,108 @@ public sealed class UploadsGateIntegrationTests(PostgresContainerFixture postgre
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task ASmallCopy_FollowsTheSameRulesAsItsOriginal()
+    {
+        // The kept copy sits beside the original on disk; no caller may reach it who could not read the original.
+        var mine = WriteLargePhoto(ChoresWebAppFactory.HouseholdAId);
+        var theirs = WriteLargePhoto(ChoresWebAppFactory.HouseholdBId);
+        using var client = _factory.CreateClientAs(ChoresWebAppFactory.UserAEmail);
+        using var owner = _factory.CreateClientAs(ChoresWebAppFactory.UserBEmail);
+        using var anonymous = _factory.CreateAnonymousClient();
+
+        var original = await client.GetAsync(mine);
+        var small = await client.GetAsync($"{mine}?size=small");
+        (await owner.GetAsync($"{theirs}?size=small")).Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+
+        small.StatusCode.Should().Be(HttpStatusCode.OK);
+        small.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        small.Content.Headers.ContentLength.Should().BeLessThan(original.Content.Headers.ContentLength!.Value);
+        small.Headers.CacheControl!.Private.Should().BeTrue();
+        small.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
+
+        (await client.GetAsync($"{theirs}?size=small")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await anonymous.GetAsync($"{mine}?size=small")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // Asking for the kept file by its own address must not get round the gate.
+        var keptPath = theirs.Insert(theirs.LastIndexOf('/'), "/small") + ".webp";
+        foreach (var caller in new[] { client, anonymous })
+        {
+            var direct = await caller.GetAsync(keptPath);
+            direct.Content.Headers.ContentType?.MediaType.Should().NotStartWith("image/");
+        }
+    }
+
+    [Fact]
+    public async Task ASmallCopyOfAConnectedHouseholdsPhoto_IsServedForItsRecipesOnly()
+    {
+        await ConnectHouseholdsAsync();
+        var recipePhoto = WriteLargePhoto(ChoresWebAppFactory.HouseholdBId);
+        var chorePhoto = WriteLargePhoto(ChoresWebAppFactory.HouseholdBId);
+        await SetRecipeImageAsync(ChoresWebAppFactory.HouseholdBId, recipePhoto);
+        using var owner = _factory.CreateClientAs(ChoresWebAppFactory.UserBEmail);
+        using var client = _factory.CreateClientAs(ChoresWebAppFactory.UserAEmail);
+        (await owner.GetAsync($"{chorePhoto}?size=small")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var recipe = await client.GetAsync($"{recipePhoto}?size=small");
+        var chore = await client.GetAsync($"{chorePhoto}?size=small");
+
+        recipe.StatusCode.Should().Be(HttpStatusCode.OK);
+        recipe.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        chore.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task TwoHouseholdsAtOnce_EachGetsItsOwnPicture_EvenUnderTheSameFileName()
+    {
+        var name = $"{Guid.NewGuid()}.png";
+        WritePlainPhoto(ChoresWebAppFactory.HouseholdAId, name, SKColors.Red);
+        WritePlainPhoto(ChoresWebAppFactory.HouseholdBId, name, SKColors.Blue);
+        using var a = _factory.CreateClientAs(ChoresWebAppFactory.UserAEmail);
+        using var b = _factory.CreateClientAs(ChoresWebAppFactory.UserBEmail);
+        string For(int householdId) => $"/uploads/{householdId}/{name}?size=small";
+
+        var asked = Enumerable.Range(0, 8).Select(async _ =>
+        {
+            var answers = await Task.WhenAll(
+                a.GetAsync(For(ChoresWebAppFactory.HouseholdAId)), b.GetAsync(For(ChoresWebAppFactory.HouseholdBId)),
+                a.GetAsync(For(ChoresWebAppFactory.HouseholdBId)), b.GetAsync(For(ChoresWebAppFactory.HouseholdAId)));
+            answers.Select(r => r.StatusCode).Should().Equal(
+                HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.NotFound, HttpStatusCode.NotFound);
+            return (A: await ColourOf(answers[0]), B: await ColourOf(answers[1]));
+        });
+
+        (await Task.WhenAll(asked)).Should().AllBeEquivalentTo((A: "red", B: "blue"));
+    }
+
+    [Fact]
+    public async Task ASmallCopy_IsGoneAsSoonAsItsOriginalIs()
+    {
+        var photo = WriteLargePhoto(ChoresWebAppFactory.HouseholdAId);
+        using var client = _factory.CreateClientAs(ChoresWebAppFactory.UserAEmail);
+        (await client.GetAsync($"{photo}?size=small")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        File.Delete(Path.Combine(_webRoot, photo.TrimStart('/')));
+
+        (await client.GetAsync($"{photo}?size=small")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Theory]
+    [InlineData("?size=small")] // the file is four bytes, so there is nothing to shrink
+    [InlineData("?size=9999")]
+    [InlineData("?size=")]
+    [InlineData("?size=small&size=small")]
+    public async Task AnythingThatHasNoSmallCopy_GetsTheOriginal(string query)
+    {
+        using var client = _factory.CreateClientAs(ChoresWebAppFactory.UserAEmail);
+
+        var response = await client.GetAsync($"/uploads/{ChoresWebAppFactory.HouseholdAId}/{HouseholdAFile}{query}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("image/jpeg");
+        (await response.Content.ReadAsByteArrayAsync()).Should().Equal(0xFF, 0xD8, 0xFF, 0xE0);
+    }
+
     // ─── Helpers ────────────────────────────────────────────────────────────────────
 
     private void WriteUpload(int householdId, string fileName)
@@ -185,6 +289,42 @@ public sealed class UploadsGateIntegrationTests(PostgresContainerFixture postgre
         var fullPath = Path.Combine(dir, fileName);
         File.WriteAllBytes(fullPath, [0xFF, 0xD8, 0xFF, 0xE0]); // JPEG magic; content is irrelevant to the gate
         _writtenFiles.Add(fullPath);
+    }
+
+    /// <summary>A real 1600 x 1200 photo, returned as its address.</summary>
+    private string WriteLargePhoto(int householdId)
+    {
+        var name = $"{Guid.NewGuid()}.png";
+        WriteUpload(householdId, name);
+        using var bitmap = new SKBitmap(1600, 1200);
+        bitmap.Pixels = Enumerable.Range(0, 1600 * 1200).Select(i => new SKColor((uint)(i * 2654435761) | 0xFF000000)).ToArray();
+        using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        var path = Path.Combine(_webRoot, "uploads", householdId.ToString(), name);
+        File.WriteAllBytes(path, png.ToArray());
+        _writtenFiles.Add(SmallPhotos.PathFor(path));
+        return $"/uploads/{householdId}/{name}";
+    }
+
+    /// <summary>A photo of one colour, large enough to have a small copy.</summary>
+    private void WritePlainPhoto(int householdId, string name, SKColor colour)
+    {
+        WriteUpload(householdId, name);
+        using var bitmap = new SKBitmap(1600, 1200);
+        bitmap.Erase(colour);
+        // Speckles, or the original would compress to less than its small copy.
+        for (var i = 0; i < 20_000; i++) bitmap.SetPixel(i * 7919 % 1600, i * 104729 % 600, SKColors.Gray);
+        using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        var path = Path.Combine(_webRoot, "uploads", householdId.ToString(), name);
+        File.WriteAllBytes(path, png.ToArray());
+        _writtenFiles.Add(SmallPhotos.PathFor(path));
+    }
+
+    private static async Task<string> ColourOf(HttpResponseMessage response)
+    {
+        response.Content.Headers.ContentType!.MediaType.Should().Be("image/webp");
+        using var picture = SKBitmap.Decode(await response.Content.ReadAsByteArrayAsync());
+        var pixel = picture.GetPixel(320, 460);
+        return pixel.Red > 200 && pixel.Blue < 60 ? "red" : pixel.Blue > 200 && pixel.Red < 60 ? "blue" : pixel.ToString();
     }
 
     private async Task ConnectHouseholdsAsync()

@@ -227,6 +227,11 @@ export async function snoozeChore(choreId: number, body: SnoozeRequestBody): Pro
   return apiSend<ChoreDto>(`${CHORES_BASE}/${choreId}/snooze`, 'PATCH', body);
 }
 
+/** Still wanted: Home stops asking about this old one-off chore for a while. The chore itself stays the same. */
+export async function keepChore(choreId: number, version: number): Promise<ChoreDto> {
+  return apiSend<ChoreDto>(`${CHORES_BASE}/${choreId}/keep`, 'POST', { version } satisfies VersionRequest);
+}
+
 // ─── Roster mutations (multi-person named soft roster, rework) ──────────────
 // Each returns the projected ChoreDto; the store reconciles via the board GET
 // for the authoritative roster (the single-chore response carries an empty one).

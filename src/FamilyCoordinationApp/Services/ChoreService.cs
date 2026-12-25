@@ -530,6 +530,28 @@ public class ChoreService(
         return chore;
     }
 
+    public async Task<Chore> KeepAsync(int householdId, int choreId, int actorUserId, uint version, CancellationToken cancellationToken = default)
+    {
+        await using var context = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var chore = await LoadChoreAsync(context, householdId, choreId, cancellationToken);
+        if (chore.RecurrenceMode != RecurrenceMode.OneOff || chore.Status != ChoreStatus.Active)
+        {
+            throw new ChoreValidationException("Only an open one-off chore can be kept.");
+        }
+
+        // Nothing on the chore changes, so force the UPDATE that checks its version: an answer given to an older
+        // copy is a conflict. It goes first and holds the row, so a delete at the same moment is a conflict too
+        // instead of leaving the history row without its chore.
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        context.Entry(chore).Property(c => c.SnoozedUntil).IsModified = true;
+        await context.SaveWithConcurrencyAsync(chore, version, cancellationToken);
+        AppendSnoozeEvent(context, chore, actorUserId, chore.SnoozedUntil, UtcNow());
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        logger.LogInformation("Chore {ChoreId} kept (household {HouseholdId})", choreId, householdId);
+        return chore;
+    }
+
     // -------------------------------------------------------- roster (multi-person named soft roster, rework)
 
     public async Task<Chore> AssignToRosterAsync(int householdId, int choreId, int actorUserId, int subjectUserId, uint version, CancellationToken cancellationToken = default)
@@ -664,7 +686,8 @@ public class ChoreService(
     /// <summary>
     /// Append a snooze-floor transition to the append-only history (Phase 15). <c>SnoozeEventId</c> is
     /// DB-generated; <paramref name="snoozedUntil"/> null ⇒ a CLEAR event. Callers append only on an actual
-    /// state change (<see cref="SnoozeAsync"/> and the satisfying-completion clear).
+    /// state change (<see cref="SnoozeAsync"/> and the satisfying-completion clear), except <see cref="KeepAsync"/>,
+    /// which states the floor again.
     /// </summary>
     private static void AppendSnoozeEvent(ApplicationDbContext context, Chore chore, int actorUserId, DateOnly? snoozedUntil, DateTime now)
     {

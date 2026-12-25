@@ -187,6 +187,8 @@ public class ImageService(
             try
             {
                 File.Delete(fullPath);
+                var smallPath = SmallPhotos.PathFor(fullPath);
+                if (File.Exists(smallPath)) File.Delete(smallPath);
                 logger.LogInformation("Deleted image at {Path}", imagePath);
             }
             catch (Exception ex)

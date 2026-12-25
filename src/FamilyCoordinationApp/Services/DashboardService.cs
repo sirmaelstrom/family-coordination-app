@@ -39,20 +39,19 @@ public class DashboardService(
         var chores = new DashboardChoreSummaryDto(
             choreStats.ActiveTotal, choreStats.Overdue, choreStats.DueToday, choreStats.UpForGrabs);
 
-        // Shopping: sum across ALL active (non-archived) lists — the household may have several going at once
-        // and the card reflects everything still to buy (parity with Home.razor's LoadShoppingListStats).
-        var lists = await shoppingListService.GetActiveShoppingListsAsync(householdId, cancellationToken);
-        var allItems = lists.SelectMany(l => l.Items).ToList();
-        var checkedCount = allItems.Count(i => i.IsChecked);
-        var remaining = allItems.Count - checkedCount;
-        var shopping = new DashboardShoppingSummaryDto(remaining, checkedCount, allItems.Count);
+        // Shopping: the current list only, the one the shopping page opens on. Nothing makes a family archive its old
+        // lists, so a sum over all of them grows for ever.
+        var list = await shoppingListService.GetCurrentListCountsAsync(householdId, cancellationToken);
+        var shopping = new DashboardShoppingSummaryDto(list.Remaining, list.Checked, list.Remaining + list.Checked);
+
+        var oldChores = await choreBoardService.GetOldChoresAsync(householdId, cancellationToken: cancellationToken);
 
         // Today's meals: SERVER decides "today" in the household's timezone (the same date chores counts DueToday
         // against), and queries that week's plan for today's entries only.
         var today = clock.Today(householdId);
         var todaysMeals = await GetTodaysMealsAsync(householdId, today, cancellationToken);
 
-        return new DashboardDto(greetingName, householdName, today, chores, shopping, todaysMeals);
+        return new DashboardDto(greetingName, householdName, today, chores, shopping, todaysMeals, oldChores);
     }
 
     private async Task<string> GetHouseholdNameAsync(int userId, int householdId, CancellationToken ct)

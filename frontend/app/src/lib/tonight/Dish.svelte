@@ -4,7 +4,8 @@
 </script>
 
 <script lang="ts">
-  import { cropTo, profileOf, type Profile } from './focal.ts';
+  import { smallPhoto } from '#lib/shared/smallPhoto.ts';
+  import { cropTo, isRead, profileOf, type Profile } from './focal.ts';
   import { fitName, padOf, typeset } from './type.ts';
 
   // A dish as a picture. With a photo, the photo, cropped to where the food is. Without one, the dish is set the
@@ -19,6 +20,8 @@
     contents?: string[];
     /** A small square: no room for a name, so the menu card shows a bowl. A letter would be read as the day's. */
     thumb?: boolean;
+    /** One of many in a list or picker: the small copy of the photo is enough. A thumb always gets it. */
+    tile?: boolean;
     /** Something with no recipe, such as leftovers: set quieter. */
     plain?: boolean;
     flying?: boolean;
@@ -34,13 +37,26 @@
     lazy?: boolean;
   }
 
-  let { name, imagePath, seed, contents = [], thumb = false, plain = false, flying = false, crowned = false, inset, largest = Infinity, beside = 0, lazy = false }: Props = $props();
+  let { name, imagePath, seed, contents = [], thumb = false, tile = false, plain = false, flying = false, crowned = false, inset, largest = Infinity, beside = 0, lazy = false }: Props = $props();
 
   let width = $state(0);
   let height = $state(0);
   let profile = $state<Profile | null>(null);
   let broken = $state(false);
-  const photo = $derived(imagePath && !broken ? imagePath : null);
+  const full = $derived(!thumb && !tile);
+  const photo = $derived(imagePath && !broken ? (full ? imagePath : smallPhoto(imagePath)) : null);
+  /** Opened from a list, the copy shown there stands in until the full photo is here. */
+  let arrived = $state<string | null>(null);
+  const standIn = $derived.by(() => {
+    if (!photo || !full || arrived === photo) return null;
+    const copy = smallPhoto(photo);
+    return copy !== photo && isRead(copy) ? copy : null;
+  });
+  const position = $derived(cropTo(profile, height ? width / height : 0));
+
+  function onload(e: Event): void {
+    profile = profileOf(e.currentTarget as HTMLImageElement);
+  }
 
   const pad = $derived(inset ?? padOf(width));
   /** A tall column has the height to give each ingredient its own line. */
@@ -70,14 +86,18 @@
   bind:clientHeight={height}
 >
   {#if photo}
+    {#if standIn}<img class="stand-in" src={standIn} alt="" draggable="false" decoding="sync" style:object-position={position} {onload} />{/if}
     <img
       src={photo}
       alt=""
       draggable="false"
       loading={lazy ? 'lazy' : 'eager'}
       decoding={lazy ? 'async' : 'sync'}
-      style:object-position={cropTo(profile, height ? width / height : 0)}
-      onload={(e) => (profile = profileOf(e.currentTarget as HTMLImageElement))}
+      style:object-position={position}
+      onload={(e) => {
+        onload(e);
+        arrived = photo;
+      }}
       onerror={() => (broken = true)}
     />
   {:else if thumb}
@@ -96,6 +116,7 @@
 
 <style>
   .dish {
+    position: relative;
     container-type: size;
     display: flex;
     flex-direction: column;
@@ -117,6 +138,11 @@
     display: block;
     filter: var(--light, none);
     transition: filter var(--glide);
+  }
+  .stand-in,
+  .stand-in + img {
+    position: absolute;
+    inset: 0;
   }
   .name {
     padding: var(--pad) calc(var(--pad) + var(--beside)) 0 var(--pad);

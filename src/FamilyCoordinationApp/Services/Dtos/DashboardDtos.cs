@@ -29,7 +29,8 @@ public sealed record DashboardDto(
     DateOnly Today,
     DashboardChoreSummaryDto Chores,
     DashboardShoppingSummaryDto Shopping,
-    IReadOnlyList<DashboardMealDto> TodaysMeals);
+    IReadOnlyList<DashboardMealDto> TodaysMeals,
+    IReadOnlyList<OldChoreDto> OldChores);
 
 /// <summary>
 /// The four Home chore-card counts — mirrors <see cref="ChoreHomeStats.Result"/> field-for-field. The
@@ -43,7 +44,7 @@ public sealed record DashboardChoreSummaryDto(
     int UpForGrabs);
 
 /// <summary>
-/// Shopping summary across ALL active (non-archived) lists. The progress percentage
+/// Shopping summary of the current list, the one the shopping page opens on. The progress percentage
 /// (<c>Total &gt; 0 ? Checked * 100 / Total : 0</c>) is DISPLAY logic the island derives; <see cref="Total"/>
 /// is echoed for the "{Checked} of {Total} items checked" label.
 /// </summary>
@@ -51,6 +52,19 @@ public sealed record DashboardShoppingSummaryDto(
     int Remaining,
     int Checked,
     int Total);
+
+/// <summary>
+/// A one-off chore nobody has done in a long time (<c>ChoreBoardService.GetOldChoresAsync</c>). Home asks whether to
+/// keep it or delete it; nothing happens to it until someone answers. <see cref="DueOn"/> is null when it never had a
+/// due date, and <see cref="Version"/> is the token both answers send back.
+/// </summary>
+public sealed record OldChoreDto(
+    int Id,
+    string Name,
+    string Icon,
+    DateOnly? DueOn,
+    DateOnly AddedOn,
+    uint Version);
 
 /// <summary>One of today's planned meals — its meal type and the resolved display name (recipe name, else
 /// the custom-meal name, else "Unnamed meal"). The list is pre-ordered by <see cref="MealType"/>.</summary>

@@ -35,6 +35,9 @@ namespace FamilyCoordinationApp.Endpoints;
 /// <c>/uploads/</c> path belongs to the household that owns it. The forward-looking fix for that case is for the
 /// copy to duplicate the FILE into the copying household's directory, not to widen this gate.</para>
 ///
+/// <para><c>?size=small</c> asks for the small copy lists use (<see cref="SmallPhotos"/>). It changes which bytes are
+/// sent, never who may have them, and any other value is ignored.</para>
+///
 /// <para>A denied request gets <b>404, not 403</b> (never confirm which household ids or file names exist) with a
 /// non-empty body: as a non-<c>/api</c> path, an empty 4xx re-executes through the GET-only
 /// <c>/not-found</c> page.</para>
@@ -72,6 +75,13 @@ public static class UploadsEndpoints
             .RequireAuthorization()
             .RequireTenant()
             .WithName("ServeUpload");
+
+        // Every other shape of /uploads address, above all the kept small copies one folder down, belongs to nobody.
+        // When the app runs from source rather than a published build, MapStaticAssets would otherwise hand such a
+        // file to anyone.
+        app.MapMethods("/uploads/{**rest}", ["GET", "HEAD"], NotFound)
+            .RequireAuthorization()
+            .RequireTenant();
     }
 
     private static async Task<IResult> ServeUpload(
@@ -82,7 +92,9 @@ public static class UploadsEndpoints
         IDbContextFactory<ApplicationDbContext> dbFactory,
         IHouseholdConnectionService connectionService,
         IWebHostEnvironment environment,
-        CancellationToken ct)
+        SmallPhotos smallPhotos,
+        CancellationToken ct,
+        string? size = null)
     {
         // The route parameter cannot contain a '/', but reject the traversal shapes explicitly rather than
         // relying on that: this check is the one a future refactor is most likely to route around.
@@ -130,6 +142,14 @@ public static class UploadsEndpoints
         // Upload bytes come from members and, through the agents' image URLs, from other sites: the browser must
         // take the image type served here as final and never sniff a file into something it would run.
         http.Response.Headers.XContentTypeOptions = "nosniff";
+
+        // After the gate and the existence check on the ORIGINAL, so a small copy is readable exactly when its
+        // original is, and stops being served the moment the original is deleted.
+        if (size == SmallPhotos.Folder && await smallPhotos.GetAsync(fullPath, ct) is { } smallPath)
+        {
+            return Results.File(smallPath, SmallPhotos.ContentType, enableRangeProcessing: true);
+        }
+
         return Results.File(fullPath, contentType, enableRangeProcessing: true);
     }
 
@@ -166,7 +186,7 @@ public static class UploadsEndpoints
         var storedPath = $"/uploads/{householdId}/{fileName}";
         await using var context = await dbFactory.CreateDbContextAsync(ct);
         // TENANT-SCOPE-OK: rule 2 reads the OWNING (connected) household's recipes; gated by AreHouseholdsConnectedAsync
-        // at UploadsEndpoints.cs:161, and it answers only whether that household references this exact file
+        // at UploadsEndpoints.cs:184, and it answers only whether that household references this exact file
         return await context.Recipes
             .IgnoreQueryFilters(["Tenant"])
             .AnyAsync(r => r.HouseholdId == householdId && r.ImagePath == storedPath, ct);

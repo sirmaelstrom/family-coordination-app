@@ -52,8 +52,6 @@ public static class ShoppingListEndpoints
     {
         var lists = await svc.GetActiveShoppingListsAsync(caller.HouseholdId, ct);
         var summaries = lists
-            .OrderByDescending(l => l.IsFavorite)
-            .ThenByDescending(l => l.CreatedAt)
             .Select(l => new ShoppingListSummaryDto(
                 l.ShoppingListId,
                 l.Name,

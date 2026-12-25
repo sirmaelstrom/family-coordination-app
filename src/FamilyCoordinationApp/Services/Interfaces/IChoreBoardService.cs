@@ -46,6 +46,16 @@ public interface IChoreBoardService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// The one-off chores to ask the household about: still open 60 days after they were due (after they were added,
+    /// with no due date), and not done in part, snoozed or kept in those 60 days either. The longest waiting come
+    /// first. Read-only: asking changes nothing.
+    /// </summary>
+    Task<IReadOnlyList<OldChoreDto>> GetOldChoresAsync(
+        int householdId,
+        DateTime? now = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Project a single <see cref="Chore"/> entity into its per-chore <see cref="ChoreDto"/>, computing the
     /// chore's dueness (<see cref="ChoreStatusCalculator.Compute"/>) and claim-staleness
     /// (<see cref="ChoreStatusCalculator.IsClaimStale"/>) as of <paramref name="now"/> in the configured
