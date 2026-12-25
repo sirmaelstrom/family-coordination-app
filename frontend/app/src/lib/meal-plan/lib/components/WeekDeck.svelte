@@ -56,7 +56,7 @@
     <section class="slide" class:past={day < today} class:glimpse={day !== nearest} inert={day !== date}>
       <div class="dinner">
         {#if planner.at({ date: day, meal: 'dinner' }).length}
-          <Dinner date={day} {today} wide />
+          <Dinner date={day} {today} wide glimpse={day !== nearest} />
         {:else}
           <Gap date={day} {today} wide near={Math.abs(i - days.indexOf(nearest)) <= 1} />
         {/if}

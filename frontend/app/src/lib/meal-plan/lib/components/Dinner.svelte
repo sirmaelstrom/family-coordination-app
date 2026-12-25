@@ -14,10 +14,12 @@
     date: string;
     today: string;
     wide: boolean;
+    /** Next to the day being looked at, showing only at the edge: the small copy of its photo is enough. */
+    glimpse?: boolean;
     onSelect?: () => void;
   }
 
-  let { date, today, wide, onSelect }: Props = $props();
+  let { date, today, wide, glimpse = false, onSelect }: Props = $props();
 
   const slot = $derived({ date, meal: 'dinner' as const });
   const dishes = $derived(planner.at(slot));
@@ -40,6 +42,7 @@
     seed={main.recipe?.recipeId ?? 0}
     contents={main.recipe ? cookbook.contents(main.recipe.recipeId) : []}
     plain={!main.recipe}
+    tile={glimpse}
     inset={wide ? 24 : 12}
     largest={wide ? undefined : LARGEST}
     flying={wide && flight.recipeId != null && flight.recipeId === main.recipe?.recipeId}

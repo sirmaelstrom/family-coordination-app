@@ -43,7 +43,7 @@ describe('the size each photo is asked for', () => {
     Object.entries(SOURCES).flatMap(([file, text]) => (text.match(tag) ?? []).map((found) => ({ file: file.replace('/src/lib/', ''), found })));
 
   it('every dish is a thumb or a tile, but for the one a page is about', () => {
-    const large = tags(/<Dish\s[^]*?\/>/g).filter((d) => !/\s(thumb|tile)\b/.test(d.found));
+    const large = tags(/<Dish\s[^]*?\/>/g).filter((d) => !/\s(thumb|tile)\b(?!=\{glimpse\})/.test(d.found));
     expect(large.map((d) => d.file).sort()).toEqual([
       'dashboard/App.svelte',
       'meal-plan/lib/components/Dinner.svelte',
