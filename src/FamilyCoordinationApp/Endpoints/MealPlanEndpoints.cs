@@ -184,8 +184,6 @@ public static class MealPlanEndpoints
 
     private sealed record SavedQuickRecipe(int RecipeId, long CreatedAtMicroseconds);
 
-    private static long Microseconds(DateTime time) => time.Ticks / TimeSpan.TicksPerMicrosecond;
-
     private static async Task<IResult> QuickCreateRecipe(
         QuickCreateRecipeRequest req,
         CallerScope caller,
@@ -212,17 +210,17 @@ public static class MealPlanEndpoints
         Recipe? createdRecipe = null;
         var payload = new { name = recipe.Name, recipeType = recipe.RecipeType };
         var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
-        var outcome = await runner.RunAsync(UiQuickCreateRecipeOperation, req.RequestId, payload, dryRun: false,
+        var outcome = await runner.RunUiAddAsync(UiQuickCreateRecipeOperation, req.RequestId, payload,
             async token =>
             {
                 createdRecipe = await recipeService.CreateRecipeAsync(recipe, token);
-                return new SavedQuickRecipe(createdRecipe.RecipeId, Microseconds(createdRecipe.CreatedAt));
+                return new SavedQuickRecipe(createdRecipe.RecipeId, UiAddOnce.Microseconds(createdRecipe.CreatedAt));
             }, ct);
 
         if (outcome.Replayed)
         {
             var now = await recipeService.GetRecipeAsync(caller.HouseholdId, outcome.Result.RecipeId, ct);
-            if (now is null || Microseconds(now.CreatedAt) != outcome.Result.CreatedAtMicroseconds)
+            if (now is null || UiAddOnce.Microseconds(now.CreatedAt) != outcome.Result.CreatedAtMicroseconds)
             {
                 throw new ConflictException(
                     "That recipe was already saved, and has since been deleted. It was not saved again.");

@@ -393,9 +393,6 @@ public static class ShoppingListEndpoints
     /// </summary>
     private sealed record SavedAdd(int ItemId, long AddedAtMicroseconds);
 
-    /// <summary>Whole microseconds, the precision the database keeps, so a time compares equal after a round trip.</summary>
-    private static long Microseconds(DateTime time) => time.Ticks / TimeSpan.TicksPerMicrosecond;
-
     private static async Task<IResult> AddItem(
         int listId,
         AddItemRequest req,
@@ -435,11 +432,11 @@ public static class ShoppingListEndpoints
             // transaction as the row (AgentOperations), so a retry after a lost answer is recognised, never re-added.
             var payload = new { listId, name = item.Name, quantity = item.Quantity, unit = item.Unit, category = item.Category };
             var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
-            var outcome = await runner.RunAsync(UiAddItemOperation, req.RequestId, payload, dryRun: false,
+            var outcome = await runner.RunUiAddAsync(UiAddItemOperation, req.RequestId, payload,
                 async token =>
                 {
                     var added = await svc.AddManualItemAsync(item, token);
-                    return new SavedAdd(added.ItemId, Microseconds(added.AddedAt));
+                    return new SavedAdd(added.ItemId, UiAddOnce.Microseconds(added.AddedAt));
                 }, ct);
             savedItemId = outcome.Result.ItemId;
             if (outcome.Replayed)
@@ -449,7 +446,7 @@ public static class ShoppingListEndpoints
                 var now = await current.ShoppingListItems
                     .Include(i => i.AddedBy)
                     .FirstOrDefaultAsync(i => i.ShoppingListId == listId && i.ItemId == savedItemId, ct);
-                if (now is null || Microseconds(now.AddedAt) != outcome.Result.AddedAtMicroseconds)
+                if (now is null || UiAddOnce.Microseconds(now.AddedAt) != outcome.Result.AddedAtMicroseconds)
                 {
                     throw new ConflictException(
                         "That item was already added, and has since been removed from the list. It was not added again.");

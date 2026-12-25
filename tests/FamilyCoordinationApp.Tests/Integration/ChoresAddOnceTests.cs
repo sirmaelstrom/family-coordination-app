@@ -95,6 +95,7 @@ public sealed class ChoresAddOnceTests(PostgresContainerFixture postgres) : ICla
 
         var sameIdEdited = await PostAsync(Alice, name, id, effortTier: "bigJob");
         sameIdEdited.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await SaysPlainly(sameIdEdited);
 
         // Client gives an edited submission a new requestId: saved as typed.
         var newIdEdited = await PostAsync(Alice, name, NewId(), effortTier: "bigJob");
@@ -185,5 +186,92 @@ public sealed class ChoresAddOnceTests(PostgresContainerFixture postgres) : ICla
         var r = await PostAsync(Alice, name, "x");
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await CountAsync(Alice, name)).Should().Be(0);
+    }
+    // The household is on Chicago time: 04:59 UTC on Jun 9 is 23:59 on Jun 8 there, and 05:01 UTC is 00:01 on Jun 9.
+    private static readonly DateTime BeforeMidnight = new(2026, 6, 9, 4, 59, 0, DateTimeKind.Utc);
+    private static readonly DateTime AfterMidnight = new(2026, 6, 9, 5, 1, 0, DateTimeKind.Utc);
+
+    private static Task<HttpResponseMessage> PostFirstDueAsync(HttpClient c, string name, string? requestId, string firstDue) =>
+        c.PostAsJsonAsync("/api/chores/", new
+        {
+            name, recurrenceMode = "flexible", intervalDays = 7, effortTier = "quick", snoozedUntil = firstDue, requestId,
+        }, Json);
+
+    /// <summary>What a person reads: no request ids and no operation names, which are for agent callers.</summary>
+    private static async Task SaysPlainly(HttpResponseMessage r)
+    {
+        var said = await r.Content.ReadAsStringAsync();
+        said.Should().NotContainEquivalentOf("requestId").And.NotContain("ui:");
+    }
+
+    [Fact]
+    public async Task Retry_before_midnight_of_a_chore_first_due_tomorrow_answers_with_the_saved_chore()
+    {
+        _factory.Clock.SetUtcNow(BeforeMidnight);
+        var name = "Chore Floor " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+        (await PostFirstDueAsync(Alice, name, id, "2026-06-09")).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var retry = await PostFirstDueAsync(Alice, name, id, "2026-06-09");
+        retry.StatusCode.Should().Be(HttpStatusCode.OK, await retry.Content.ReadAsStringAsync());
+        (await CountAsync(Alice, name)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Retry_after_midnight_answers_with_the_saved_chore_although_its_first_due_day_is_now_today()
+    {
+        _factory.Clock.SetUtcNow(BeforeMidnight);
+        var name = "Chore Midnight " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+        var first = await PostFirstDueAsync(Alice, name, id, "2026-06-09");
+        first.StatusCode.Should().Be(HttpStatusCode.Created);
+        var saved = (await first.Content.ReadFromJsonAsync<ChoreDto>(Json))!;
+
+        _factory.Clock.SetUtcNow(AfterMidnight);
+        var retry = await PostFirstDueAsync(Alice, name, id, "2026-06-09");
+        retry.StatusCode.Should().Be(HttpStatusCode.OK, await retry.Content.ReadAsStringAsync());
+        (await retry.Content.ReadFromJsonAsync<ChoreDto>(Json))!.id.Should().Be(saved.id);
+        (await CountAsync(Alice, name)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_new_request_whose_first_due_day_is_today_is_still_refused()
+    {
+        _factory.Clock.SetUtcNow(AfterMidnight);
+        var name = "Chore Today " + Guid.NewGuid().ToString("N")[..8];
+        var r = await PostFirstDueAsync(Alice, name, NewId(), "2026-06-09");
+        r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await r.Content.ReadAsStringAsync()).Should().Contain("must be in the future");
+        (await CountAsync(Alice, name)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Same_id_with_another_first_due_day_after_midnight_is_refused_and_saves_nothing()
+    {
+        _factory.Clock.SetUtcNow(BeforeMidnight);
+        var name = "Chore Moved " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+        (await PostFirstDueAsync(Alice, name, id, "2026-06-09")).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        _factory.Clock.SetUtcNow(AfterMidnight);
+        var moved = await PostFirstDueAsync(Alice, name, id, "2026-06-12");
+        moved.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await SaysPlainly(moved);
+        (await CountAsync(Alice, name)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_request_older_than_a_week_is_refused_in_plain_words_and_saves_nothing()
+    {
+        _factory.Clock.SetUtcNow(BeforeMidnight);
+        var name = "Chore Week " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+        (await PostAsync(Alice, name, id)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        _factory.Clock.SetUtcNow(BeforeMidnight.AddDays(8));
+        var retry = await PostAsync(Alice, name, id);
+        retry.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await SaysPlainly(retry);
+        (await CountAsync(Alice, name)).Should().Be(1);
     }
 }

@@ -124,9 +124,6 @@ public static class RecipesEndpoints
     /// <summary>The recipe a recorded create saved; CreatedAt prevents answering with any other row that reused the id.</summary>
     private sealed record SavedRecipe(int RecipeId, long CreatedAtMicroseconds);
 
-    /// <summary>Whole microseconds, the precision the database keeps, so a time compares equal after a round trip.</summary>
-    private static long Microseconds(DateTime time) => time.Ticks / TimeSpan.TicksPerMicrosecond;
-
     private static async Task<IResult> CreateRecipe(
         RecipeWriteRequest req,
         CallerScope caller,
@@ -174,17 +171,17 @@ public static class RecipesEndpoints
                 }).ToList(),
             };
             var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
-            var outcome = await runner.RunAsync(UiCreateRecipeOperation, req.RequestId, payload, dryRun: false,
+            var outcome = await runner.RunUiAddAsync(UiCreateRecipeOperation, req.RequestId, payload,
                 async token =>
                 {
                     var created = await recipeService.CreateRecipeAsync(recipe, token);
-                    return new SavedRecipe(created.RecipeId, Microseconds(created.CreatedAt));
+                    return new SavedRecipe(created.RecipeId, UiAddOnce.Microseconds(created.CreatedAt));
                 }, ct);
             savedRecipeId = outcome.Result.RecipeId;
             if (outcome.Replayed)
             {
                 var now = await recipeService.GetRecipeAsync(caller.HouseholdId, savedRecipeId, ct);
-                if (now is null || Microseconds(now.CreatedAt) != outcome.Result.CreatedAtMicroseconds)
+                if (now is null || UiAddOnce.Microseconds(now.CreatedAt) != outcome.Result.CreatedAtMicroseconds)
                 {
                     throw new ConflictException(
                         "That recipe was already saved, and has since been deleted. It was not saved again.");

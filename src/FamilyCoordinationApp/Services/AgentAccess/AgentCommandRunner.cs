@@ -15,6 +15,16 @@ namespace FamilyCoordinationApp.Services.AgentAccess;
 public sealed record AgentWriteOutcome<T>(T Result, bool DryRun, bool Replayed);
 
 /// <summary>
+/// Who reads a refused request id. An agent is told about the requestId it chose and what to do with it; a person
+/// using one of the app's own forms never chose one, so the refusal says what happened in plain words.
+/// </summary>
+public enum RequestIdReader
+{
+    Agent,
+    Person,
+}
+
+/// <summary>
 /// Runs one agent write (quest 8bfa42cf) in one database transaction shared by every service context it opens
 /// (<see cref="AgentUnitOfWork"/>), together with its <see cref="AgentOperation"/> record:
 /// <list type="bullet">
@@ -54,7 +64,8 @@ public sealed partial class AgentCommandRunner(
         object payload,
         bool dryRun,
         Func<CancellationToken, Task<T>> write,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        RequestIdReader reader = RequestIdReader.Agent)
     {
         var (userId, householdId) = CheckCaller(requestId);
         var payloadHash = Hash(tool, payload);
@@ -82,7 +93,7 @@ public sealed partial class AgentCommandRunner(
                 return new AgentWriteOutcome<T>(preview, DryRun: true, Replayed: false);
             }
 
-            if (await ReplayAsync<T>(owner, userId, requestId, tool, payloadHash, ct) is { } replayed)
+            if (await ReplayAsync<T>(owner, userId, requestId, tool, payloadHash, reader, ct) is { } replayed)
             {
                 await transaction.RollbackAsync(ct);
                 return replayed;
@@ -107,8 +118,10 @@ public sealed partial class AgentCommandRunner(
             catch (DbUpdateException ex) when (UniqueViolation.Of(ex)?.ConstraintName == AgentOperationConfiguration.RequestIndexName)
             {
                 owner.Entry(record).State = EntityState.Detached;
-                var winner = await ReplayAsync<T>(owner, userId, requestId, tool, payloadHash, ct)
-                    ?? throw new ConflictException("That requestId is in use by another change. Use a new requestId.");
+                var winner = await ReplayAsync<T>(owner, userId, requestId, tool, payloadHash, reader, ct)
+                    ?? throw new ConflictException(reader == RequestIdReader.Person
+                        ? NotSavedAsSent
+                        : "That requestId is in use by another change. Use a new requestId.");
                 await transaction.RollbackAsync(ct);
                 return winner;
             }
@@ -146,13 +159,17 @@ public sealed partial class AgentCommandRunner(
     /// <see cref="RunAsync{T}"/>. Read-only and outside any transaction; <see cref="RunAsync{T}"/> checks again under
     /// its lock, so a request that commits in between is still answered once.
     /// </summary>
-    public async Task<AgentWriteOutcome<T>?> TryReplayAsync<T>(string tool, string? requestId, object payload, bool dryRun, CancellationToken ct = default)
+    public async Task<AgentWriteOutcome<T>?> TryReplayAsync<T>(
+        string tool, string? requestId, object payload, bool dryRun, CancellationToken ct = default, RequestIdReader reader = RequestIdReader.Agent)
     {
         var (userId, _) = CheckCaller(requestId);
         if (dryRun) return null;
         await using var context = await dbFactory.CreateDbContextAsync(ct);
-        return await ReplayAsync<T>(context, userId, requestId, tool, Hash(tool, payload), ct);
+        return await ReplayAsync<T>(context, userId, requestId, tool, Hash(tool, payload), reader, ct);
     }
+
+    /// <summary>A person's form reused an id for other values: the form starts a new submission on this answer.</summary>
+    private const string NotSavedAsSent = "That could not be saved as it was sent. Nothing was changed. Please try again.";
 
     private (int UserId, int HouseholdId) CheckCaller([System.Diagnostics.CodeAnalysis.NotNull] string? requestId)
     {
@@ -170,7 +187,7 @@ public sealed partial class AgentCommandRunner(
     }
 
     private async Task<AgentWriteOutcome<T>?> ReplayAsync<T>(
-        ApplicationDbContext owner, int userId, string requestId, string tool, string payloadHash, CancellationToken ct)
+        ApplicationDbContext owner, int userId, string requestId, string tool, string payloadHash, RequestIdReader reader, CancellationToken ct)
     {
         var existing = await owner.AgentOperations
             .AsNoTracking()
@@ -181,15 +198,18 @@ public sealed partial class AgentCommandRunner(
 
         if (existing.CreatedAt < clock.UtcNow - RetentionWindow)
         {
-            throw new ConflictException(
-                $"requestId {requestId} was used more than {RetentionWindow.TotalDays:0} days ago and has expired. " +
-                "Read the current state, and use a new requestId if the change is still needed.");
+            throw new ConflictException(reader == RequestIdReader.Person
+                ? "This was first sent more than a week ago, so it was not saved again. Check whether it is already " +
+                  "there, and add it again if it is still needed."
+                : $"requestId {requestId} was used more than {RetentionWindow.TotalDays:0} days ago and has expired. " +
+                  "Read the current state, and use a new requestId if the change is still needed.");
         }
         if (existing.Tool != tool || existing.PayloadHash != payloadHash)
         {
-            throw new ConflictException(
-                $"requestId {requestId} was already used for a different change ({existing.Tool}). Nothing was changed. " +
-                "Use a new requestId for a new change.");
+            throw new ConflictException(reader == RequestIdReader.Person
+                ? NotSavedAsSent
+                : $"requestId {requestId} was already used for a different change ({existing.Tool}). Nothing was changed. " +
+                  "Use a new requestId for a new change.");
         }
 
         logger.LogInformation("Agent write {Tool} replayed for user {UserId} (request {RequestId})", tool, userId, requestId);

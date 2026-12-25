@@ -132,6 +132,7 @@ public sealed class RecipesAddOnceTests(PostgresContainerFixture postgres) : ICl
 
         var sameIdEdited = await PostFullAsync(Alice, name, id, servings: 8);
         sameIdEdited.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await SaysPlainly(sameIdEdited);
 
         var newIdEdited = await PostFullAsync(Alice, name, NewId(), servings: 8);
         newIdEdited.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -240,6 +241,7 @@ public sealed class RecipesAddOnceTests(PostgresContainerFixture postgres) : ICl
 
         var sameIdEdited = await PostQuickAsync(Alice, name, id, recipeType: "side");
         sameIdEdited.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await SaysPlainly(sameIdEdited);
 
         var newIdEdited = await PostQuickAsync(Alice, name, NewId(), recipeType: "side");
         newIdEdited.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -302,5 +304,39 @@ public sealed class RecipesAddOnceTests(PostgresContainerFixture postgres) : ICl
         var r = await PostQuickAsync(Alice, name, "x");
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await CountAsync(Alice, name)).Should().Be(0);
+    }
+    /// <summary>What a person reads: no request ids and no operation names, which are for agent callers.</summary>
+    private static async Task SaysPlainly(HttpResponseMessage r)
+    {
+        var said = await r.Content.ReadAsStringAsync();
+        said.Should().NotContainEquivalentOf("requestId").And.NotContain("ui:");
+    }
+
+    [Fact]
+    public async Task CreateRecipe_a_request_older_than_a_week_is_refused_in_plain_words_and_saves_nothing()
+    {
+        var name = "Recipe Week " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+        (await PostFullAsync(Alice, name, id)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        _factory.Clock.SetUtcNow(_factory.Clock.GetUtcNow().UtcDateTime.AddDays(8));
+        var retry = await PostFullAsync(Alice, name, id);
+        retry.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await SaysPlainly(retry);
+        (await CountAsync(Alice, name)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task QuickCreateRecipe_a_request_older_than_a_week_is_refused_in_plain_words_and_saves_nothing()
+    {
+        var name = "Quick Week " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+        (await PostQuickAsync(Alice, name, id)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        _factory.Clock.SetUtcNow(_factory.Clock.GetUtcNow().UtcDateTime.AddDays(8));
+        var retry = await PostQuickAsync(Alice, name, id);
+        retry.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await SaysPlainly(retry);
+        (await CountAsync(Alice, name)).Should().Be(1);
     }
 }

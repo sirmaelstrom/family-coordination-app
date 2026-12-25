@@ -196,4 +196,31 @@ public sealed class ShoppingListAddOnceTests(PostgresContainerFixture postgres) 
         r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         rows.Should().Be(0);
     }
+    [Fact]
+    public async Task A_request_older_than_a_week_is_refused_in_plain_words_and_adds_nothing()
+    {
+        var list = await NewListAsync(Alice);
+        var id = NewId();
+        (await PostAsync(Alice, list, "Milk", 1, id)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        _factory.Clock.SetUtcNow(_factory.Clock.GetUtcNow().UtcDateTime.AddDays(8));
+        var retry = await PostAsync(Alice, list, "Milk", 1, id);
+        var said = await retry.Content.ReadAsStringAsync();
+        retry.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        said.Should().NotContainEquivalentOf("requestId").And.NotContain("ui:");
+        (await RowsAsync(Alice, list, "Milk")).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_same_id_with_another_item_is_refused_in_plain_words()
+    {
+        var list = await NewListAsync(Alice);
+        var id = NewId();
+        (await PostAsync(Alice, list, "Milk", 1, id)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var other = await PostAsync(Alice, list, "Milk", 2, id);
+        var said = await other.Content.ReadAsStringAsync();
+        other.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        said.Should().NotContainEquivalentOf("requestId").And.NotContain("ui:");
+    }
 }
