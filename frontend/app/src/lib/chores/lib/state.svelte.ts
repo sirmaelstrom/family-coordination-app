@@ -65,7 +65,9 @@ import {
   type CompleteRequest,
 } from './api';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
-import { Resource, type MutationOutcome } from '#lib/data/resource.svelte.ts';
+import { classifyFailure,
+  Resource, type MutationOutcome } from '#lib/data/resource.svelte.ts';
+import { newRequestId, openAddAttempt, type AddAttempt } from '#lib/data/addRequest.ts';
 
 const REJECTED_MESSAGE = "That didn't go through — the board has been refreshed.";
 const FAILED_MESSAGE = 'Something went wrong. Please try again.';
@@ -201,9 +203,26 @@ class BoardStore {
    * response order (the fca#103 residual). Pending write keys (chore ids) drive per-card disabled
    * state + double-submit prevention (M-in-flight).
    */
-  #resource = new Resource<ChoreBoardDto>({
-    fetch: () => getBoard(),
-    commit: (next) => this.setBoard(next),
+  /** A chore create whose outcome is unknown until a later board load lands. */
+  unsettledCreate: (AddAttempt & { mark: number }) | null = null;
+  #fetchSeq = 0;
+
+  reopenCreateAttempt(newId: () => string = newRequestId): AddAttempt {
+    if (this.unsettledCreate) {
+      return { requestId: this.unsettledCreate.requestId, sent: this.unsettledCreate.sent };
+    }
+    return openAddAttempt(newId);
+  }
+
+  #resource = new Resource<{ board: ChoreBoardDto; seq: number }>({
+    fetch: async () => {
+      const seq = ++this.#fetchSeq;
+      return { board: await getBoard(), seq };
+    },
+    commit: ({ board, seq }) => {
+      if (this.unsettledCreate && seq > this.unsettledCreate.mark) this.unsettledCreate = null;
+      this.setBoard(board);
+    },
     onLoadStart: () => {
       // Keep the spinner only for the FIRST load; liveness refreshes are silent.
       if (this.board == null) this.loading = true;
@@ -1260,10 +1279,31 @@ class BoardStore {
    * Returns the created chore so the caller can chain a photo upload if needed.
    * Throws on failure so the dialog can keep itself open + surface the error.
    */
-  async create(body: CreateChoreRequest): Promise<ChoreDto> {
+  async create(body: CreateChoreRequest, attempt?: AddAttempt): Promise<ChoreDto> {
+    const requestId = attempt?.requestId ?? body.requestId;
     // run() (reload 'always'): the board refetch starts when the write settles; it is not awaited.
     // Rejects with the call's error so the dialog can keep itself open.
-    return this.#resource.run({ call: () => createChore(body) });
+    const created = await this.#resource.run({
+      call: async () => {
+        const earlier = this.unsettledCreate?.requestId === requestId ? this.unsettledCreate : null;
+        if (attempt) this.unsettledCreate = { ...attempt, mark: Infinity };
+        try {
+          return await createChore(requestId ? { ...body, requestId } : body);
+        } catch (e) {
+          const failure = classifyFailure(e);
+          if (attempt && failure === 'failed') {
+            this.unsettledCreate = { ...attempt, mark: this.#fetchSeq };
+          } else if (failure === 'rejected' && this.unsettledCreate?.requestId === requestId) {
+            this.unsettledCreate = earlier;
+          } else if (failure === 'conflict' && this.unsettledCreate?.requestId === requestId) {
+            this.unsettledCreate = null;
+          }
+          throw e;
+        }
+      },
+    });
+    if (this.unsettledCreate?.requestId === requestId) this.unsettledCreate = null;
+    return created;
   }
 
   /**

@@ -3,6 +3,7 @@ using System.Globalization;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
+using FamilyCoordinationApp.Services.AgentAccess;
 using FamilyCoordinationApp.Services.Dtos;
 using FamilyCoordinationApp.Services.Interfaces;
 using FamilyCoordinationApp.Tenancy;
@@ -178,11 +179,19 @@ public static class MealPlanEndpoints
         return Results.Ok(summaries);
     }
 
+    /// <summary>The operation name the meal-plan picker's quick-create request ids are recorded under.</summary>
+    private const string UiQuickCreateRecipeOperation = "ui:quick_create_recipe";
+
+    private sealed record SavedQuickRecipe(int RecipeId, long CreatedAtMicroseconds);
+
+    private static long Microseconds(DateTime time) => time.Ticks / TimeSpan.TicksPerMicrosecond;
+
     private static async Task<IResult> QuickCreateRecipe(
         QuickCreateRecipeRequest req,
         CallerScope caller,
         IRecipeService recipeService,
         IMealPlanBoardService boardService,
+        HttpContext http,
         CancellationToken ct)
     {
         // Name required + length: QuickCreateRecipeRequest's attributes, checked by the validation filter.
@@ -194,9 +203,34 @@ public static class MealPlanEndpoints
             RecipeType = req.RecipeType,
         };
 
-        var created = await recipeService.CreateRecipeAsync(recipe, ct);
-        var summary = boardService.ToRecipeSummary(created);
-        return Results.Created($"/api/meal-plan/recipes/{created.RecipeId}", summary);
+        if (req.RequestId is null)
+        {
+            var created = await recipeService.CreateRecipeAsync(recipe, ct);
+            return Results.Created($"/api/meal-plan/recipes/{created.RecipeId}", boardService.ToRecipeSummary(created));
+        }
+
+        Recipe? createdRecipe = null;
+        var payload = new { name = recipe.Name, recipeType = recipe.RecipeType };
+        var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
+        var outcome = await runner.RunAsync(UiQuickCreateRecipeOperation, req.RequestId, payload, dryRun: false,
+            async token =>
+            {
+                createdRecipe = await recipeService.CreateRecipeAsync(recipe, token);
+                return new SavedQuickRecipe(createdRecipe.RecipeId, Microseconds(createdRecipe.CreatedAt));
+            }, ct);
+
+        if (outcome.Replayed)
+        {
+            var now = await recipeService.GetRecipeAsync(caller.HouseholdId, outcome.Result.RecipeId, ct);
+            if (now is null || Microseconds(now.CreatedAt) != outcome.Result.CreatedAtMicroseconds)
+            {
+                throw new ConflictException(
+                    "That recipe was already saved, and has since been deleted. It was not saved again.");
+            }
+            return Results.Ok(boardService.ToRecipeSummary(now));
+        }
+
+        return Results.Created($"/api/meal-plan/recipes/{createdRecipe!.RecipeId}", boardService.ToRecipeSummary(createdRecipe));
     }
 
     private static async Task<IResult> GetRecipeDetail(
@@ -249,5 +283,6 @@ public static class MealPlanEndpoints
     /// <summary>Quick-create a bare recipe from the picker's "New Recipe" tab (details added later).</summary>
     public sealed record QuickCreateRecipeRequest(
         [Display(Name = "Recipe name"), RequiredText, MaxTextLength(FieldLengths.Recipe.Name)] string Name,
-        RecipeType RecipeType);
+        RecipeType RecipeType,
+        string? RequestId = null);
 }

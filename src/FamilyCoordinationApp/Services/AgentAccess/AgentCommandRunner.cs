@@ -71,7 +71,7 @@ public sealed partial class AgentCommandRunner(
         {
             // One agent write per household at a time. Each write holds its new rows uncommitted until the end, so
             // concurrent writes would keep colliding on IKeyAllocator's max+1 ids for longer than its retries last.
-            // Agent writes are few. Of the UI's own writes only the shopping list's add takes this lock.
+            // Agent writes are few. Of the UI's own writes only the add-once creates take this lock.
             // TENANT-SCOPE-OK: the advisory lock is keyed by the caller tenant's own household id.
             await owner.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({WriteLockClass}, {householdId})", ct);
 

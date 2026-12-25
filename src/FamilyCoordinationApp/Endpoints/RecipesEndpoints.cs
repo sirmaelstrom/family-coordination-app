@@ -1,8 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using FamilyCoordinationApp.Authorization;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
+using FamilyCoordinationApp.Services.AgentAccess;
 using FamilyCoordinationApp.Services.Dtos;
 using FamilyCoordinationApp.Services.Interfaces;
 using FamilyCoordinationApp.Tenancy;
@@ -116,11 +118,21 @@ public static class RecipesEndpoints
         return Results.Ok(projection.ToFull(recipe));
     }
 
+    /// <summary>The operation name the recipe create/import forms' request ids are recorded under.</summary>
+    private const string UiCreateRecipeOperation = "ui:create_recipe";
+
+    /// <summary>The recipe a recorded create saved; CreatedAt prevents answering with any other row that reused the id.</summary>
+    private sealed record SavedRecipe(int RecipeId, long CreatedAtMicroseconds);
+
+    /// <summary>Whole microseconds, the precision the database keeps, so a time compares equal after a round trip.</summary>
+    private static long Microseconds(DateTime time) => time.Ticks / TimeSpan.TicksPerMicrosecond;
+
     private static async Task<IResult> CreateRecipe(
         RecipeWriteRequest req,
         CallerScope caller,
         IRecipeService recipeService,
         IRecipeProjectionService projection,
+        HttpContext http,
         CancellationToken ct)
     {
         // Name required + every string's length: RecipeWriteRequest's attributes, checked by the validation filter.
@@ -132,11 +144,58 @@ public static class RecipesEndpoints
         // CreatedAt and CreatedByUserId (the caller) are stamped by the write step (quest e8bf9e1d).
         var recipe = MapToRecipe(req, caller.HouseholdId, recipeId: 0, imagePath);
 
-        var created = await recipeService.CreateRecipeAsync(recipe, ct);
+        int savedRecipeId;
+        if (req.RequestId is null)
+        {
+            savedRecipeId = (await recipeService.CreateRecipeAsync(recipe, ct)).RecipeId;
+        }
+        else
+        {
+            var payload = new
+            {
+                name = recipe.Name,
+                description = recipe.Description,
+                instructions = recipe.Instructions,
+                sourceUrl = recipe.SourceUrl,
+                servings = recipe.Servings,
+                prepTimeMinutes = recipe.PrepTimeMinutes,
+                cookTimeMinutes = recipe.CookTimeMinutes,
+                recipeType = recipe.RecipeType,
+                imagePath = recipe.ImagePath,
+                ingredients = recipe.Ingredients.Select(i => new
+                {
+                    name = i.Name,
+                    quantity = i.Quantity,
+                    unit = i.Unit,
+                    category = i.Category,
+                    notes = i.Notes,
+                    groupName = i.GroupName,
+                    sortOrder = i.SortOrder,
+                }).ToList(),
+            };
+            var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
+            var outcome = await runner.RunAsync(UiCreateRecipeOperation, req.RequestId, payload, dryRun: false,
+                async token =>
+                {
+                    var created = await recipeService.CreateRecipeAsync(recipe, token);
+                    return new SavedRecipe(created.RecipeId, Microseconds(created.CreatedAt));
+                }, ct);
+            savedRecipeId = outcome.Result.RecipeId;
+            if (outcome.Replayed)
+            {
+                var now = await recipeService.GetRecipeAsync(caller.HouseholdId, savedRecipeId, ct);
+                if (now is null || Microseconds(now.CreatedAt) != outcome.Result.CreatedAtMicroseconds)
+                {
+                    throw new ConflictException(
+                        "That recipe was already saved, and has since been deleted. It was not saved again.");
+                }
+                return Results.Ok(projection.ToFull(now));
+            }
+        }
 
         // Re-fetch so the response projection has the CreatedBy nav (CreateRecipeAsync doesn't load it).
-        var full = await recipeService.GetRecipeAsync(caller.HouseholdId, created.RecipeId, ct);
-        return Results.Created($"/api/recipes/{created.RecipeId}", projection.ToFull(full!));
+        var full = await recipeService.GetRecipeAsync(caller.HouseholdId, savedRecipeId, ct);
+        return Results.Created($"/api/recipes/{savedRecipeId}", projection.ToFull(full!));
     }
 
     private static async Task<IResult> UpdateRecipe(
@@ -581,7 +640,8 @@ public static class RecipesEndpoints
         RecipeType RecipeType,
         string? ImagePath,
         IReadOnlyList<RecipeIngredientWrite> Ingredients,
-        uint? Version = null);
+        uint? Version = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RequestId = null);
 
     public sealed record RecipeIngredientWrite(
         [Display(Name = "Ingredient name"), MaxTextLength(FieldLengths.RecipeIngredient.Name)] string Name,

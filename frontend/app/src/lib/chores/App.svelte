@@ -23,6 +23,7 @@
   import DigestSettings from './lib/components/DigestSettings.svelte';
   import PhotoLightbox from './lib/components/PhotoLightbox.svelte';
   import { assignableMembers } from './lib/assignable';
+  import { nextAttemptFor, openAddAttempt, type AddAttempt } from '#lib/data/addRequest.ts';
 
   // ───────────────────────────────────────────────────────────────────────
   // Root of the chores island. Fetches the ONE board payload into the shared
@@ -57,6 +58,7 @@
   // ── Quick-add + hand-off + edit + digest-settings dialog state ───────────
   let quickAddOpen = $state(false);
   let quickAddSubmitting = $state(false);
+  let createAttempt: AddAttempt = openAddAttempt();
   let handOffOpen = $state(false);
   let handOffChore = $state<ChoreDto | null>(null);
   // The shared member picker serves both "hand off / reassign" (held chores) and
@@ -168,12 +170,19 @@
     await store.seedStarter();
   }
 
+  function openQuickAdd() {
+    createAttempt = store.reopenCreateAttempt();
+    quickAddOpen = true;
+  }
+
   // ── Quick-add (create → optional two-step photo upload, council C2) ───────
   async function handleQuickAdd(value: QuickAddValue) {
     quickAddSubmitting = true;
     try {
       // 1. POST the create JSON (no file in the body).
-      const created = await store.create(value.request);
+      const attempt = (createAttempt = nextAttemptFor(createAttempt, value.request));
+      const created = await store.create(value.request, attempt);
+      createAttempt = openAddAttempt();
       // 2. Checklist items: a new chore has no id until now, so create each item
       //    against the returned id (versionless). One bad item shouldn't block.
       for (const title of value.subtasks) {
@@ -202,7 +211,10 @@
       showToast({ message: `Added “${created.name}”.`, kind: 'success' });
     } catch (e) {
       // Create rejected — keep the sheet open so the user can fix + retry.
-      if (e instanceof ApiError && e.isClientRejection) {
+      if (e instanceof ApiError && e.isConflict) {
+        createAttempt = openAddAttempt();
+        showToast({ message: e.message, kind: 'error' });
+      } else if (e instanceof ApiError && e.isClientRejection) {
         showToast({ message: "That chore couldn't be added — check the details.", kind: 'error' });
       } else {
         showToast({ message: 'Something went wrong adding the chore.', kind: 'error' });
@@ -463,7 +475,7 @@
 {/snippet}
 
 {#snippet adder()}
-  <button type="button" class="b-plain ch-add" onclick={() => (quickAddOpen = true)} disabled={!store.board}>
+  <button type="button" class="b-plain ch-add" onclick={openQuickAdd} disabled={!store.board}>
     <Icon name="add" size={22} weight={2.3} /> Add a chore
   </button>
 {/snippet}

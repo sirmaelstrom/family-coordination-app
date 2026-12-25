@@ -40,6 +40,7 @@ import {
 } from './api';
 import { resolve } from '$app/paths';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
+import { AttemptTracker } from '#lib/data/addRequest.ts';
 import { diffRecipe, type RecipeConflictDiff } from './conflictDiff';
 
 /** The bound form model (text fields are strings; trimmed/null-on-save). */
@@ -150,6 +151,7 @@ class RecipeEditStore {
   /** The xmin token the form's content is based on — from the last GET, or a restored draft's base version
    *  (quest 0c97a292). Echoed on the update PUT and stored as the draft's baseVersion (null until loaded). */
   private serverVersion: number | null = null;
+  private createAttempt = new AttemptTracker();
   private uidSeq = 1;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private savedClearTimer: ReturnType<typeof setTimeout> | null = null;
@@ -175,6 +177,7 @@ class RecipeEditStore {
     this.conflict = false;
     this.clearConflictDiff();
     this.serverVersion = null;
+    this.createAttempt.reset();
     try {
       // The save teardown() sent may still be on its way: read the draft before it lands and the form opens
       // without the last words, which the next autosave would then overwrite.
@@ -516,7 +519,9 @@ class RecipeEditStore {
       if (this.recipeId != null) {
         await updateRecipe(this.recipeId, body);
       } else {
-        await createRecipe(body);
+        const requestId = this.createAttempt.idFor(body);
+        await createRecipe({ ...body, requestId });
+        this.createAttempt.reset();
       }
       await this.safeDeleteDraft();
       this.dirty = false; // suppress the beforeunload nav-lock before navigating
@@ -526,11 +531,17 @@ class RecipeEditStore {
       // a conflict nor a client rejection, so it keeps the form like a network failure — it no longer
       // reads as "the recipe changed" and navigates away.
       if (e instanceof ApiError && e.isConflict) {
-        // Stale xmin token — someone else saved since we loaded. NON-destructive: keep the form (and
-        // dirty, so the nav-lock still guards) and show the conflict banner instead of navigating away. The
-        // banner first shows what differs (answer (c)), then offers keep-mine or use-theirs.
-        this.conflict = true;
-        await this.loadConflictDiff();
+        if (this.recipeId == null) {
+          this.error = e.message;
+          this.createAttempt.reset();
+          showToast({ message: e.message, kind: 'error' });
+        } else {
+          // Stale xmin token — someone else saved since we loaded. NON-destructive: keep the form (and
+          // dirty, so the nav-lock still guards) and show the conflict banner instead of navigating away. The
+          // banner first shows what differs (answer (c)), then offers keep-mine or use-theirs.
+          this.conflict = true;
+          await this.loadConflictDiff();
+        }
       } else if (e instanceof ApiError && e.isClientRejection) {
         // Other 4xx (e.g. a 404 from a concurrent delete). On a 404 the recipe is gone, so its draft can never
         // save: delete it, or the draft-first load reopens it on every visit (quest adfe3d57). Other 4xx keep it.

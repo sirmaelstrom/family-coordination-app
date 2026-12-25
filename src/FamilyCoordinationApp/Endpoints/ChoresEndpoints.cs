@@ -5,6 +5,7 @@ using FamilyCoordinationApp.Authorization;
 using FamilyCoordinationApp.Data;
 using FamilyCoordinationApp.Data.Entities;
 using FamilyCoordinationApp.Services;
+using FamilyCoordinationApp.Services.AgentAccess;
 using FamilyCoordinationApp.Services.Digest;
 using FamilyCoordinationApp.Services.Dtos;
 using FamilyCoordinationApp.Services.Interfaces;
@@ -96,6 +97,18 @@ public static class ChoresEndpoints
 
     // ─── Chore CRUD ───────────────────────────────────────────────────────────────
 
+    /// <summary>The operation name the quick-add sheet's request ids are recorded under, distinct from the agent's tools.</summary>
+    private const string UiCreateChoreOperation = "ui:create_chore";
+
+    /// <summary>
+    /// The chore a recorded create saved. A chore id alone does not name it: ids are max+1 within a household, so
+    /// deleting the newest chore hands its id to the next one. The time it was created tells the two apart.
+    /// </summary>
+    private sealed record SavedChore(int ChoreId, long CreatedAtMicroseconds);
+
+    /// <summary>Whole microseconds, the precision the database keeps, so a time compares equal after a round trip.</summary>
+    private static long Microseconds(DateTime time) => time.Ticks / TimeSpan.TicksPerMicrosecond;
+
     private static async Task<IResult> CreateChore(
         CreateChoreRequest req,
         CallerScope caller,
@@ -105,6 +118,7 @@ public static class ChoresEndpoints
         TimeZoneInfo timeZone,
         IHouseholdClock clock,
         IDbContextFactory<ApplicationDbContext> dbFactory,
+        HttpContext http,
         CancellationToken ct)
     {
         // A "first due" floor (Chore.SnoozedUntil) must be in the future — same rule as the quick-snooze
@@ -118,11 +132,40 @@ public static class ChoresEndpoints
             return Results.BadRequest(new { message = "Photo path is not valid." });
         }
         req = req with { PhotoPath = photoPath };
+        var cmd = req.ToCommand();
 
         // A ChoreValidationException or HouseholdMembershipException (400) / ChoreNotFoundException (404) /
         // ConcurrencyConflictException (409) from any chore service call is answered by the /api exception branch.
-        var chore = await svc.CreateChoreAsync(caller.HouseholdId, caller.UserId, req.ToCommand(), ct);
-        return Results.Created($"/api/chores/{chore.ChoreId}", await Project(boardService, chore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+        if (req.RequestId is null)
+        {
+            var chore = await svc.CreateChoreAsync(caller.HouseholdId, caller.UserId, cmd, ct);
+            return Results.Created($"/api/chores/{chore.ChoreId}", await Project(boardService, chore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+        }
+
+        Chore? createdChore = null;
+        var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
+        var outcome = await runner.RunAsync(UiCreateChoreOperation, req.RequestId, cmd, dryRun: false,
+            async token =>
+            {
+                createdChore = await svc.CreateChoreAsync(caller.HouseholdId, caller.UserId, cmd, token);
+                return new SavedChore(createdChore.ChoreId, Microseconds(createdChore.CreatedAt));
+            }, ct);
+
+        if (outcome.Replayed)
+        {
+            await using var current = await dbFactory.CreateDbContextAsync(ct);
+            var now = await current.Chores
+                .Include(c => c.Subtasks)
+                .FirstOrDefaultAsync(c => c.ChoreId == outcome.Result.ChoreId, ct);
+            if (now is null || Microseconds(now.CreatedAt) != outcome.Result.CreatedAtMicroseconds)
+            {
+                throw new ConflictException(
+                    "That chore was already added, and has since been deleted. It was not added again.");
+            }
+            return Results.Ok(await Project(boardService, now, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+        }
+
+        return Results.Created($"/api/chores/{createdChore!.ChoreId}", await Project(boardService, createdChore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
     }
 
     private static async Task<IResult> UpdateChore(
@@ -993,7 +1036,8 @@ public static class ChoresEndpoints
         DateOnly? SnoozedUntil = null,
         // Multi-room membership set (Phase 13) — the sole room input (the legacy single roomId was removed in
         // WP-08). Not fixture-guarded — the svelte-check gate + the service tests are the backstop.
-        IReadOnlyList<int>? RoomIds = null)
+        IReadOnlyList<int>? RoomIds = null,
+        string? RequestId = null)
     {
         public CreateChoreCommand ToCommand() => new(
             Name,

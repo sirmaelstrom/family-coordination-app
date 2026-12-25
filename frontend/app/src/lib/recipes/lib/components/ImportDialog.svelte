@@ -11,6 +11,7 @@
   import { resolve } from '$app/paths';
   import { goto } from '$app/navigation';
   import { previewImport, createRecipe, ApiError } from '../api';
+  import { AttemptTracker } from '#lib/data/addRequest.ts';
   import {
     decodePreview,
     previewViewModel,
@@ -34,6 +35,7 @@
   let importing = $state(false);
   let confirming = $state(false);
   let confirmError = $state<string | null>(null);
+  const confirmAttempt = new AttemptTracker();
 
   // ONE outcome (the importFlow state machine — quest 1a8b49ea); every flag the template
   // reads is a projection of it, so there are no hand-maintained clear-lists left to drift.
@@ -74,6 +76,7 @@
     confirming = false;
     confirmError = null;
     outcome = null;
+    confirmAttempt.reset();
   }
 
   function handleClose(): void {
@@ -85,12 +88,14 @@
   function backToUrl(): void {
     outcome = null;
     confirmError = null;
+    confirmAttempt.reset();
   }
 
   async function doPreview(force = false): Promise<void> {
     if (!url.trim() || importing) return;
     importing = true;
     outcome = null;
+    confirmAttempt.reset();
     try {
       // The response→outcome decision ladder lives in importFlow.decodePreview.
       outcome = decodePreview(await previewImport(url.trim(), force));
@@ -116,13 +121,20 @@
     confirming = true;
     confirmError = null;
     try {
-      const created = await createRecipe(body);
+      const requestId = confirmAttempt.idFor(body);
+      const created = await createRecipe({ ...body, requestId });
+      confirmAttempt.reset();
       onImported(created.recipeId);
     } catch (e) {
       if (e instanceof ApiError) {
         console.warn(`Recipe import save failed (HTTP ${e.status}):`, e.message);
       }
-      confirmError = "Couldn't save the recipe right now.";
+      if (e instanceof ApiError && e.isConflict) {
+        confirmError = e.message;
+        confirmAttempt.reset();
+      } else {
+        confirmError = "Couldn't save the recipe right now.";
+      }
       confirming = false;
     }
   }
