@@ -19,13 +19,4 @@ public static class UiAddOnce
         Func<CancellationToken, Task<T>> write,
         CancellationToken ct) =>
         runner.RunAsync(operation, requestId, payload, dryRun: false, write, ct, RequestIdReader.Person);
-
-    /// <summary>The saved result of this exact submission, or null when it was never saved. See <see cref="AgentCommandRunner.TryReplayAsync{T}"/>.</summary>
-    public static Task<AgentWriteOutcome<T>?> TryReplayUiAddAsync<T>(
-        this AgentCommandRunner runner,
-        string operation,
-        string requestId,
-        object payload,
-        CancellationToken ct) =>
-        runner.TryReplayAsync<T>(operation, requestId, payload, dryRun: false, ct, RequestIdReader.Person);
 }

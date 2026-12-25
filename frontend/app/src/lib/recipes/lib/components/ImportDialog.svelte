@@ -1,13 +1,3 @@
-<script lang="ts" module>
-  import { AttemptTracker } from '#lib/data/addRequest.ts';
-
-  // One import request id for this tab, shared by its import dialogs and kept when one closes: after a save whose
-  // answer was lost, importing the same recipe again, in this dialog or a reopened one, sends the same id and is
-  // answered with the recipe already saved. Any difference in what would be saved is a new id. A save, a conflict
-  // and "Import Anyway" start a new one.
-  const confirmAttempt = new AttemptTracker();
-</script>
-
 <script lang="ts">
   // Import-from-URL dialog — scrape → PREVIEW → confirm (nothing is persisted until
   // the user confirms). Phase 'url': URL field, supported-sites note, a spinner
@@ -28,6 +18,7 @@
     type ImportOutcome,
   } from '../importFlow';
   import Toasts from '#lib/shared/Toasts.svelte';
+  import { AttemptTracker } from '#lib/data/addRequest.ts';
 
   interface Props {
     open: boolean;
@@ -48,6 +39,11 @@
   // ONE outcome (the importFlow state machine — quest 1a8b49ea); every flag the template
   // reads is a projection of it, so there are no hand-maintained clear-lists left to drift.
   let outcome = $state<ImportOutcome | null>(null);
+
+  // One request id per opening: tapping Add Recipe again on the same preview after a lost answer is a retry, and is
+  // answered with the recipe already saved. Reopening starts a new one; importing the same address again is caught
+  // by the preview's "already imported". A save, a conflict and "Import Anyway" start a new one too.
+  let confirmAttempt = new AttemptTracker();
 
   let phase = $derived(
     outcome?.kind === 'preview' || outcome?.kind === 'partial' ? 'preview' : 'url',
@@ -88,6 +84,7 @@
 
   function handleClose(): void {
     reset();
+    confirmAttempt = new AttemptTracker();
     onClose();
   }
 
@@ -127,21 +124,20 @@
 
     confirming = true;
     confirmError = null;
+    // This opening's: an answer that arrives after the dialog was closed changes nothing in a newer opening.
+    const attempt = confirmAttempt;
     try {
-      const requestId = confirmAttempt.idFor(body);
-      const created = await createRecipe({ ...body, requestId });
-      confirmAttempt.reset();
+      const created = await createRecipe({ ...body, requestId: attempt.idFor(body) });
+      attempt.reset();
       onImported(created.recipeId);
     } catch (e) {
       if (e instanceof ApiError) {
         console.warn(`Recipe import save failed (HTTP ${e.status}):`, e.message);
       }
-      if (e instanceof ApiError && e.isConflict) {
-        confirmError = e.message;
-        confirmAttempt.reset();
-      } else {
-        confirmError = "Couldn't save the recipe right now.";
-      }
+      const refused = e instanceof ApiError && e.isConflict;
+      if (refused) attempt.reset();
+      if (attempt !== confirmAttempt) return;
+      confirmError = refused ? (e as ApiError).message : "Couldn't save the recipe right now.";
       confirming = false;
     }
   }

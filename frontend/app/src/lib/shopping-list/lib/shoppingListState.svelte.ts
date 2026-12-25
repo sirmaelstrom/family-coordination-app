@@ -496,8 +496,8 @@ export class ShoppingListState {
     let serverConflict: string | null = null;
     const outcome = await this.#mutate({
       call: async () => {
-        // An earlier send of this same add that is still unsettled.
-        const earlier = this.unsettledAdd?.requestId === requestId ? this.unsettledAdd : null;
+        // The add unsettled before this send, this one's earlier send or another: a refusal saved nothing, so it stays.
+        const earlier = this.unsettledAdd;
         if (attempt) this.unsettledAdd = { ...attempt, listId, mark: Infinity };
         try {
           return await addItem(listId, requestId ? { ...value, requestId } : value);

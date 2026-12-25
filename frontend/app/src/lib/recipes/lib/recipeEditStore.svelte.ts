@@ -40,7 +40,7 @@ import {
 } from './api';
 import { resolve } from '$app/paths';
 import { showToast } from '#lib/shared/toast-store.svelte.ts';
-import { AttemptTracker } from '#lib/data/addRequest.ts';
+import { recipeAdds } from './pendingAdds';
 import { diffRecipe, type RecipeConflictDiff } from './conflictDiff';
 
 /** The bound form model (text fields are strings; trimmed/null-on-save). */
@@ -151,7 +151,6 @@ class RecipeEditStore {
   /** The xmin token the form's content is based on — from the last GET, or a restored draft's base version
    *  (quest 0c97a292). Echoed on the update PUT and stored as the draft's baseVersion (null until loaded). */
   private serverVersion: number | null = null;
-  private createAttempt = new AttemptTracker();
   private uidSeq = 1;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private savedClearTimer: ReturnType<typeof setTimeout> | null = null;
@@ -177,7 +176,6 @@ class RecipeEditStore {
     this.conflict = false;
     this.clearConflictDiff();
     this.serverVersion = null;
-    this.createAttempt.reset();
     try {
       // The save teardown() sent may still be on its way: read the draft before it lands and the form opens
       // without the last words, which the next autosave would then overwrite.
@@ -190,8 +188,6 @@ class RecipeEditStore {
       const draft = await getDraft(recipeId);
       if (draft) {
         this.applyDraft(draft);
-        // A new recipe's save that may have landed, kept with its draft: saving the same recipe again is a retry.
-        if (recipeId == null && draft.addAttempt) this.createAttempt.restore(draft.addAttempt);
         this.hasDraft = true;
         showToast({ message: 'Restored from draft', kind: 'info' });
         if (recipeId != null && draft.baseVersion != null) {
@@ -515,16 +511,16 @@ class RecipeEditStore {
     this.error = null;
     this.conflict = false;
     this.clearConflictDiff();
-    let outcomeUnknown = false;
+    let requestId: string | null = null;
     try {
       const body = this.buildWriteRequest();
       if (overrideVersion != null) body.version = overrideVersion;
       if (this.recipeId != null) {
         await updateRecipe(this.recipeId, body);
       } else {
-        const requestId = this.createAttempt.idFor(body);
+        requestId = recipeAdds.idFor(this.currentUserId, body);
         await createRecipe({ ...body, requestId });
-        this.createAttempt.reset();
+        recipeAdds.answered(this.currentUserId, requestId);
       }
       await this.safeDeleteDraft();
       this.dirty = false; // suppress the beforeunload nav-lock before navigating
@@ -536,7 +532,7 @@ class RecipeEditStore {
       if (e instanceof ApiError && e.isConflict) {
         if (this.recipeId == null) {
           this.error = e.message;
-          this.createAttempt.reset();
+          if (requestId) recipeAdds.answered(this.currentUserId, requestId);
           showToast({ message: e.message, kind: 'error' });
         } else {
           // Stale xmin token — someone else saved since we loaded. NON-destructive: keep the form (and
@@ -554,15 +550,11 @@ class RecipeEditStore {
         showToast({ message: 'This recipe changed — returning to the list.', kind: 'info' });
         this.navigateToList();
       } else {
-        outcomeUnknown = this.recipeId == null;
         showToast({ message: 'Something went wrong saving. Please try again.', kind: 'error' });
       }
     } finally {
       this.saving = false;
     }
-    // A new recipe that may have been saved: keep its request id with the draft now, so leaving and coming back
-    // to the draft and saving again is answered with that recipe instead of making a second one.
-    if (outcomeUnknown) await this.runAutosave();
   }
 
   /**
@@ -657,7 +649,7 @@ class RecipeEditStore {
       } else {
         this.form = { ...blankForm(), recipeType: 'main', servings: 4 };
         this.ingredients = [];
-        this.createAttempt.reset();
+        recipeAdds.clear(this.currentUserId);
       }
       this.dirty = false;
       showToast({ message: 'Draft discarded.', kind: 'info' });
@@ -771,7 +763,6 @@ class RecipeEditStore {
       // After a conflict this is still the conflicted base until reload, so a draft saved then keeps it.
       baseVersion: this.recipeId != null ? this.serverVersion : null,
       recipeType: this.form.recipeType,
-      addAttempt: this.recipeId == null ? this.createAttempt.sent : null,
     };
   }
 

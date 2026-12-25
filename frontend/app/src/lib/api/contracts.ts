@@ -414,9 +414,6 @@ const recipeWriteRequest = objectOf({
   version: nullable(num),
 });
 
-/** DraftService.DraftAddAttempt: a new recipe's save whose answer was lost, kept with its draft. */
-const draftAddAttempt = objectOf({ requestId: str, sent: str });
-
 const saveDraftRequest = objectOf({
   recipeId: nullable(num),
   name: str,
@@ -430,7 +427,6 @@ const saveDraftRequest = objectOf({
   ingredients: arrayOf(writeIngredient),
   baseVersion: nullable(num),
   recipeType: nullable(recipeType),
-  addAttempt: nullable(draftAddAttempt),
 });
 
 // GET /draft (Fixtures/RecipeDraft/draft.json): DraftService.RecipeDraftData, the restore half of the base version.
@@ -446,7 +442,6 @@ const recipeDraft = objectOf({
   ingredients: arrayOf(writeIngredient),
   baseVersion: nullable(num),
   recipeType: nullable(recipeType),
-  addAttempt: nullable(draftAddAttempt),
 });
 
 // ── Settings (Fixtures/Settings/{categories,members,category-write}.json) ───

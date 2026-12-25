@@ -159,13 +159,12 @@ public sealed partial class AgentCommandRunner(
     /// <see cref="RunAsync{T}"/>. Read-only and outside any transaction; <see cref="RunAsync{T}"/> checks again under
     /// its lock, so a request that commits in between is still answered once.
     /// </summary>
-    public async Task<AgentWriteOutcome<T>?> TryReplayAsync<T>(
-        string tool, string? requestId, object payload, bool dryRun, CancellationToken ct = default, RequestIdReader reader = RequestIdReader.Agent)
+    public async Task<AgentWriteOutcome<T>?> TryReplayAsync<T>(string tool, string? requestId, object payload, bool dryRun, CancellationToken ct = default)
     {
         var (userId, _) = CheckCaller(requestId);
         if (dryRun) return null;
         await using var context = await dbFactory.CreateDbContextAsync(ct);
-        return await ReplayAsync<T>(context, userId, requestId, tool, Hash(tool, payload), reader, ct);
+        return await ReplayAsync<T>(context, userId, requestId, tool, Hash(tool, payload), RequestIdReader.Agent, ct);
     }
 
     /// <summary>A person's form reused an id for other values: the form starts a new submission on this answer.</summary>

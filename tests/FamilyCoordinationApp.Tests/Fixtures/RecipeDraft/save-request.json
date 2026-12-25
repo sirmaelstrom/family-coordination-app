@@ -20,6 +20,5 @@
     }
   ],
   "baseVersion": 7,
-  "recipeType": "dessert",
-  "addAttempt": null
+  "recipeType": "dessert"
 }

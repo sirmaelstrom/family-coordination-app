@@ -1293,7 +1293,8 @@ class BoardStore {
     // Rejects with the call's error so the dialog can keep itself open.
     const created = await this.#resource.run({
       call: async () => {
-        const earlier = this.unsettledCreate?.requestId === requestId ? this.unsettledCreate : null;
+        // The create unsettled before this send, this one's earlier send or another: a refusal saved nothing, so it stays.
+        const earlier = this.unsettledCreate;
         if (attempt) this.unsettledCreate = { ...attempt, mark: Infinity };
         try {
           return await createChore(requestId ? { ...body, requestId } : body);

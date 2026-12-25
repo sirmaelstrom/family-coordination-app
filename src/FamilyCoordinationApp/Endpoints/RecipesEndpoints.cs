@@ -528,9 +528,7 @@ public static class RecipesEndpoints
                 .ToList(),
             // A base version means nothing without a recipe to be based on, so a new-recipe draft stores none.
             req.RecipeId is null or 0 ? null : req.BaseVersion,
-            req.RecipeType,
-            // Only a new recipe is added; an edit draft's save is an update and keeps no request id.
-            req.RecipeId is null or 0 ? req.AddAttempt : null);
+            req.RecipeType);
 
         // recipeId null ⇒ "new recipe" draft ⇒ 0 sentinel (RecipeDraft's composite PK can't take null).
         await draftService.SaveDraftAsync(caller.HouseholdId, caller.UserId, req.RecipeId ?? 0, draft, ct);
@@ -677,8 +675,7 @@ public static class RecipesEndpoints
         int? CookTimeMinutes,
         IReadOnlyList<DraftIngredientBody> Ingredients,
         uint? BaseVersion = null,
-        RecipeType? RecipeType = null,
-        DraftAddAttempt? AddAttempt = null);
+        RecipeType? RecipeType = null);
 
     public sealed record DraftIngredientBody(
         string Name,

@@ -125,39 +125,36 @@ public static class ChoresEndpoints
         req = req with { PhotoPath = photoPath };
         var cmd = req.ToCommand();
 
-        var runner = req.RequestId is null ? null : http.RequestServices.GetRequiredService<AgentCommandRunner>();
-        // A retry is answered with what it saved before any rule that depends on the day is checked again: a chore
-        // first due tomorrow, saved just before midnight and retried just after, is first due today by then.
-        if (runner is not null
-            && await runner.TryReplayUiAddAsync<SavedChore>(UiCreateChoreOperation, req.RequestId!, cmd, ct) is { } earlier)
-        {
-            return Results.Ok(await ProjectSavedAsync(earlier.Result));
-        }
-
-        // A "first due" floor (Chore.SnoozedUntil) must be in the future — same rule as the quick-snooze
-        // endpoint (ResolveSnooze). Resolve today in the household tz (MN4 — never client date math).
-        var today = clock.Today(caller.HouseholdId);
-        var (floorOk, floorError) = ValidateFloor(req.SnoozedUntil, today);
-        if (!floorOk) return Results.BadRequest(new { message = floorError });
-
         // A ChoreValidationException or HouseholdMembershipException (400) / ChoreNotFoundException (404) /
         // ConcurrencyConflictException (409) from any chore service call is answered by the /api exception branch.
-        if (runner is null)
+        if (req.RequestId is null)
         {
-            var chore = await svc.CreateChoreAsync(caller.HouseholdId, caller.UserId, cmd, ct);
+            var chore = await CreateAsync(ct);
             return Results.Created($"/api/chores/{chore.ChoreId}", await Project(boardService, chore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
         }
 
+        // The day rule runs inside the recorded write, after the runner has looked for this submission under its lock:
+        // a retry of a chore first due tomorrow, saved just before midnight, is answered with it after midnight too.
         Chore? createdChore = null;
-        var outcome = await runner.RunUiAddAsync(UiCreateChoreOperation, req.RequestId!, cmd,
+        var runner = http.RequestServices.GetRequiredService<AgentCommandRunner>();
+        var outcome = await runner.RunUiAddAsync(UiCreateChoreOperation, req.RequestId, cmd,
             async token =>
             {
-                createdChore = await svc.CreateChoreAsync(caller.HouseholdId, caller.UserId, cmd, token);
+                createdChore = await CreateAsync(token);
                 return new SavedChore(createdChore.ChoreId, UiAddOnce.Microseconds(createdChore.CreatedAt));
             }, ct);
 
         if (outcome.Replayed) return Results.Ok(await ProjectSavedAsync(outcome.Result));
         return Results.Created($"/api/chores/{createdChore!.ChoreId}", await Project(boardService, createdChore, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct));
+
+        // A "first due" floor (Chore.SnoozedUntil) must be in the future — same rule as the quick-snooze
+        // endpoint (ResolveSnooze). Resolve today in the household tz (MN4 — never client date math).
+        Task<Chore> CreateAsync(CancellationToken token)
+        {
+            var (floorOk, floorError) = ValidateFloor(req.SnoozedUntil, clock.Today(caller.HouseholdId));
+            if (!floorOk) throw new ChoreValidationException(floorError!);
+            return svc.CreateChoreAsync(caller.HouseholdId, caller.UserId, cmd, token);
+        }
 
         // Answer with the chore as it is now: someone may have done, edited or deleted it since.
         async Task<ChoreDto> ProjectSavedAsync(SavedChore saved)
@@ -170,6 +167,12 @@ public static class ChoresEndpoints
             {
                 throw new ConflictException(
                     "That chore was already added, and has since been deleted. It was not added again.");
+            }
+            // A one-off chore someone has done is off the board: answering with it would say "added" for nothing shown.
+            if (now.Status != ChoreStatus.Active)
+            {
+                throw new ConflictException(
+                    "That chore was already added, and has since been done. It was not added again.");
             }
             return await Project(boardService, now, timeProvider, timeZone, dbFactory, caller.HouseholdId, ct);
         }

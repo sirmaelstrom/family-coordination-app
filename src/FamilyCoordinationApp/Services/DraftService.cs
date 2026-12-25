@@ -23,17 +23,8 @@ public record RecipeDraftData(
     List<IngredientDraftData> Ingredients,
     uint? BaseVersion = null,
     // null: a draft stored before this field existed.
-    RecipeType? RecipeType = null,
-    // A new recipe's save that may have landed: null when there is none, and for an edit draft.
-    DraftAddAttempt? AddAttempt = null
+    RecipeType? RecipeType = null
 );
-
-/// <summary>
-/// A new recipe's save whose answer was lost, kept with its draft: the request id it was sent with and the exact body
-/// sent (<see cref="Sent"/>, as the SPA serialized it). A restored draft that would send that same body sends that same
-/// id, so the server answers with the recipe already saved; any edit since is a new id.
-/// </summary>
-public record DraftAddAttempt(string RequestId, string Sent);
 
 public record IngredientDraftData(
     string Name,

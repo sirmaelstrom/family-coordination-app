@@ -157,6 +157,22 @@ describe('chores boardStore.create add-once', () => {
     expect(boardStore.unsettledCreate).toBeNull();
   });
 
+  it('a refused edit after a lost answer keeps the lost chore unsettled, so retyping it is a retry', async () => {
+    vi.mocked(getBoard).mockRejectedValue(new TypeError('Failed to fetch'));
+    const lost = nextAttemptFor(openAddAttempt(() => 'req-lost-a'), sweep, () => 'req-lost-a');
+    vi.mocked(createChore).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(boardStore.create(sweep, lost)).rejects.toThrow('Failed to fetch');
+
+    const edited = { ...sweep, name: 'Sweep porch and steps' };
+    const refused = nextAttemptFor(lost, edited, () => 'req-edit-b');
+    vi.mocked(createChore).mockRejectedValueOnce(new ApiError(400, 'Name is too long.'));
+    await expect(boardStore.create(edited, refused)).rejects.toMatchObject({ status: 400 });
+
+    expect(boardStore.unsettledCreate?.requestId).toBe('req-lost-a');
+    const reopened = boardStore.openCreateAttempt(null, () => 'req-fresh');
+    expect(nextAttemptFor(reopened, sweep, () => 'req-fresh').requestId).toBe('req-lost-a');
+  });
+
   it('counterexample e: calling create without an attempt sends no requestId', async () => {
     vi.mocked(getBoard).mockResolvedValue(emptyBoard);
     vi.mocked(createChore).mockResolvedValueOnce(savedChore);

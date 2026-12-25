@@ -266,6 +266,77 @@ public sealed class ChoresAddOnceTests(PostgresContainerFixture postgres) : ICla
     }
 
     [Fact]
+    public async Task A_new_chore_first_due_today_without_an_id_is_refused_with_the_same_words()
+    {
+        _factory.Clock.SetUtcNow(AfterMidnight);
+        var name = "Chore Today NoId " + Guid.NewGuid().ToString("N")[..8];
+        var r = await PostFirstDueAsync(Alice, name, null, "2026-06-09");
+        r.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await r.Content.ReadAsStringAsync()).Should().Contain("The next-due date must be in the future.");
+        (await CountAsync(Alice, name)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_retry_that_overlaps_the_first_request_across_midnight_answers_with_the_saved_chore()
+    {
+        var hold = new HoldInsert("Chores");
+        await using var factory = new ChoresWebAppFactory(postgres) { DbInterceptor = hold };
+        await factory.EnsureSeededAsync();
+        var alice = factory.CreateClientAs(ChoresWebAppFactory.UserAEmail);
+        factory.Clock.SetUtcNow(BeforeMidnight);
+        var name = "Chore Overlap " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+
+        hold.Arm();
+        var first = PostFirstDueAsync(alice, name, id, "2026-06-09");
+        await hold.Reached.WaitAsync(TimeSpan.FromSeconds(30));
+
+        // The first request is past every check and writing when midnight passes and its retry arrives.
+        factory.Clock.SetUtcNow(AfterMidnight);
+        var retry = PostFirstDueAsync(alice, name, id, "2026-06-09");
+        await Task.WhenAny(retry, Task.Delay(TimeSpan.FromSeconds(2)));
+        hold.Release();
+
+        (await first).StatusCode.Should().Be(HttpStatusCode.Created);
+        var answered = await retry;
+        answered.StatusCode.Should().Be(HttpStatusCode.OK, await answered.Content.ReadAsStringAsync());
+        (await BoardChoresAsync(alice)).Count(c => c.name == name).Should().Be(1);
+    }
+
+    private static Task<HttpResponseMessage> CompleteAsync(HttpClient c, int choreId, uint version) =>
+        c.PostAsJsonAsync($"/api/chores/{choreId}/complete", new { note = (string?)null, version }, Json);
+
+    [Fact]
+    public async Task Retry_after_a_one_off_chore_was_done_says_so_plainly_and_adds_nothing()
+    {
+        var name = "Chore Done " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+        var saved = (await (await PostAsync(Alice, name, id)).Content.ReadFromJsonAsync<ChoreDto>(Json))!;
+        (await CompleteAsync(Amy, saved.id, saved.version)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var retry = await PostAsync(Alice, name, id);
+        retry.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await retry.Content.ReadAsStringAsync()).Should().Contain("has since been done");
+        await SaysPlainly(retry);
+        (await CountAsync(Alice, name)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Retry_after_a_recurring_chore_was_done_answers_with_the_saved_chore()
+    {
+        var name = "Chore Recurring Done " + Guid.NewGuid().ToString("N")[..8];
+        var id = NewId();
+        var first = await PostFirstDueAsync(Alice, name, id, "2026-12-31");
+        first.StatusCode.Should().Be(HttpStatusCode.Created);
+        var saved = (await first.Content.ReadFromJsonAsync<ChoreDto>(Json))!;
+        (await CompleteAsync(Amy, saved.id, saved.version)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var retry = await PostFirstDueAsync(Alice, name, id, "2026-12-31");
+        retry.StatusCode.Should().Be(HttpStatusCode.OK, await retry.Content.ReadAsStringAsync());
+        (await retry.Content.ReadFromJsonAsync<ChoreDto>(Json))!.id.Should().Be(saved.id);
+    }
+
+    [Fact]
     public async Task A_request_older_than_a_week_is_refused_in_plain_words_and_saves_nothing()
     {
         _factory.Clock.SetUtcNow(BeforeMidnight);
