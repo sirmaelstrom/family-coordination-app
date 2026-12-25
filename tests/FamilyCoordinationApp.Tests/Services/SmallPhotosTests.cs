@@ -171,7 +171,7 @@ public sealed class SmallPhotosTests : IDisposable
 
         var first = _photos.GetAsync(original, hungUp.Token);
         var second = _photos.GetAsync(original);
-        await hungUp.CancelAsync();
+        hungUp.Cancel();
 
         await first.Invoking(f => f).Should().ThrowAsync<OperationCanceledException>();
         (await second).Should().Be(SmallPhotos.PathFor(original));
